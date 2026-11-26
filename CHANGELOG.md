@@ -7,6 +7,14 @@ Versionierung nach dem in der [README](README.md#versionierungsschema) beschrieb
 
 ## [Unreleased]
 
+### Geplant
+
+- Bestehende Benutzer per E-Mail in Gruppen einladen (aktuell: Einladungslink).
+- Export der Gruppenhistorie (CSV/PDF).
+- EF-Core-Migrations als Ersatz fuer `EnsureCreated()`.
+
+## [0.7.0] - 2026-11-26
+
 ### Hinzugefuegt
 
 - **Plattform-Vertrag der Mat-Apps** (MatDesign `docs/PLATFORM.md`): `GET /api` (MatApiDefinition mit
@@ -39,10 +47,11 @@ Versionierung nach dem in der [README](README.md#versionierungsschema) beschrieb
 - Hinter einem TLS-Proxy (Matcad) kommt das Schema bei der Anmeldung ueber MatIdentity aus `X-Forwarded-Proto`
   (MatPlatform **1.2.0**): die `redirect_uri` ist `https://...` und die Correlation-Cookies sind `Secure`. Nur das
   Schema; Client-Adresse und Host bleiben bei der eigenen Proxy-Regel.
-- **MatUi 0.7.0** (vorher 0.1.0): die ganze Kopie unter `wwwroot/matui/` samt `matui.manifest.json` und
+- **MatUi 0.8.2** (vorher 0.1.0): die ganze Kopie unter `wwwroot/matui/` samt `matui.manifest.json` und
   `CHANGELOG.md`, damit `tools/matui-check.js` von MatDesign den Stand pruefen kann. Mit dabei u. a. Tabellen als
   Datensatz-Karten auf dem Handy, Toasts, die nicht mehr im Weg stehen, und 16 px in allen Feldern auf
-  Touch-Geraeten (die eigene Regel in `app.css` dafuer ist entfernt). Service-Worker-Cache `v9`.
+  Touch-Geraeten (die eigene Regel in `app.css` dafuer ist entfernt); seit 0.8.2 scrollt das Dokument der
+  App-Shell nie als Ganzes. Service-Worker-Cache `v9`.
 - **Eingabefelder sind durchgehend MatUi-Controls** (`ms-field`): Datum im Datums-Picker (`data-picker="date"`,
   Kalender auf Deutsch, Leeren bei optionalen Feldern), Zahlen im Stepper mit Minus/Plus (Einstellungen,
   Personenzahl, Anteile je Mitglied), Passwoerter mit Auge zum Anzeigen, das Belegfoto im Datei-Upload mit
@@ -65,12 +74,6 @@ Versionierung nach dem in der [README](README.md#versionierungsschema) beschrieb
 
 - Neue Spalte `Users.ExternalSubject`. Sie wird beim Start in bestehenden Datenbanken automatisch
   ergaenzt (`Data/SchemaUpgrader.cs`, idempotent) – kein manueller Eingriff noetig.
-
-### Geplant
-
-- Bestehende Benutzer per E-Mail in Gruppen einladen (aktuell: Einladungslink).
-- Export der Gruppenhistorie (CSV/PDF).
-- EF-Core-Migrations als Ersatz fuer `EnsureCreated()`.
 
 ## [0.6.0] - 2026-10-14
 
@@ -259,7 +262,8 @@ lauffaehig als einzelner Docker-Container.
 - Kein Multi-Arch-Image: der CI-Build erzeugt nur `linux/amd64`.
 - Kein integriertes TLS — HTTPS bitte ueber einen Reverse Proxy davor.
 
-[Unreleased]: https://github.com/Real-TTX/MatSplit/compare/v0.6.0...dev
+[Unreleased]: https://github.com/Real-TTX/MatSplit/compare/v0.7.0...dev
+[0.7.0]: https://github.com/Real-TTX/MatSplit/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Real-TTX/MatSplit/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Real-TTX/MatSplit/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Real-TTX/MatSplit/compare/v0.3.0...v0.4.0
