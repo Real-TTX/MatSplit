@@ -162,6 +162,34 @@ dem Core-Agenten.
    sofort ausgeloggt.
 4. `/Account/Logout` ruft `CurrentUserService.SignOutAsync()`.
 
+### Anmeldung ueber MatIdentity (optional)
+Nur mit `MATIDENTITY_AUTHORITY` (`Infrastructure/MatIdentityAuthentication.cs`):
+`/Account/Login` fordert das OpenID-Connect-Schema `MatIdentity` an (ausser `?local=1`,
+`?signedOut=1`, `?ssoError=1`). Im Callback `/signin-oidc` ordnet
+`UserService.SignInExternalAsync(ExternalIdentity)` die Person zu (`sub` -> `Users.ExternalSubject`,
+sonst neu; Rolle aus dem Claim `role`), danach
+`CurrentUserService.SignInAsync(user, ..., identityToken)` wie bei der lokalen Anmeldung. Hat genau ein
+aktives, nicht verknuepftes Konto mit Passwort die gleiche E-Mail, wird es **nicht** verknuepft (die Adresse
+in MatSplit beweist nichts): `SplitIdentityUsers` antwortet `MatIdentitySignInResult.LinkRequired(id)`,
+MatPlatform legt einen `MatIdentityPendingLink` ab (geschuetztes Cookie, 10 Minuten) und leitet auf
+`/Account/Login?local=1&link=1`. Meldet sich dort genau dieses Konto mit Passwort an, verknuepft
+`UserService.LinkExternalAsync` es (Rolle aus dem Claim, Verlaufseintrag "linked with MatIdentity") und die
+Sitzung behaelt das ID-Token; ein anderes Konto verknuepft nichts, *Abbrechen* loescht den Link. Ein Konto
+ohne Passwort (Link-Gast) kann sich nicht ausweisen: dann wie bei mehreren Treffern ein neuer Benutzer ohne
+die Adresse. Das
+ID-Token liegt in den Cookie-Properties; `/Account/Logout` meldet damit auch bei MatIdentity ab.
+Die Session merkt sich den `sid` von MatIdentity (`UserSessions.IdentitySessionId`). Ein Back-Channel-Logout
+(`POST /signout-backchannel`, MatPlatform 1.4.0) ruft `SplitIdentityUsers.EndSessionsAsync` ->
+`SessionService.EndIdentitySessionsAsync`: mit `sid` werden diese Sessions beendet, mit `sub` allein alle
+Sessions des Benutzers (soft delete wie beim Logout, die Middleware meldet das Cookie beim naechsten Request ab);
+Verlaufseintrag `SignedOut`.
+
+### Plattform-API
+`Platform/` (`MatApiDefinition.cs`, `PlatformEndpoints.cs` = Kopien aus MatIdentity bis zum Paket
+MatPlatform; `SplitPlatform.cs` = MatSplits Teil). Zugriff: `Infrastructure/ApiAccess.cs`
+(`X-Api-Key` = `MAT_API_KEY`, sonst Bearer-Token von MatIdentity). Abfragen nur ueber Services
+(`InstanceStatusService`, `AppConfigService`, `SessionService`), Einstellungsregeln in `AppConfigRules`.
+
 ### Zugriff aus einer Razor Page
 ```csharp
 public class ExpensesModel(
@@ -512,7 +540,8 @@ Layout:
 Beim Start: Verzeichnisse anlegen -> `EnsureCreatedAsync()` -> `PRAGMA journal_mode=WAL`
 -> `DbInitializer.SeedAsync` -> `SessionService.CleanupExpiredAsync()`.
 
-Seed-Daten: Admin `admin` / Passwort `admin` (E-Mail `admin@matsplit.local`) und
+Seed-Daten: Admin `admin` / Passwort `admin` bzw. der Wert von `MATSPLIT_ADMIN_PASSWORD`
+(E-Mail `admin@matsplit.local`; ein bestehendes Konto bleibt unveraendert) und
 die Demo-Gruppe "Demo: Urlaub Mallorca" mit 4 Mitgliedern (Familie Meyer hat
 `ShareFactor = 3`), drei Ausgaben (davon eine mit festem Anteil) und einer Zahlung.
 Die Demo-Gruppe wird nur erzeugt, wenn noch keine Gruppe existiert.

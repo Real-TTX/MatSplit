@@ -1,7 +1,9 @@
 using System.Globalization;
+using MatPlatform;
 using MatSplit.Web.Api;
 using MatSplit.Web.Data;
 using MatSplit.Web.Infrastructure;
+using MatSplit.Web.Platform;
 using MatSplit.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -28,6 +30,11 @@ var bootstrapConfig = await new AppConfigService(paths, NullLogger<AppConfigServ
 // Services
 // ---------------------------------------------------------------------------
 builder.Services.AddMatSplitServices();
+
+// The Mat platform contract (MatDesign docs/PLATFORM.md): MAT_API_KEY and the optional MATIDENTITY_* variables.
+// The package MatPlatform (a copy in MatPlatform/) serves the endpoints; SplitPlatform describes MatSplit and supplies the values. The settings are
+// checked by SplitPlatform itself with AppConfigRules (the rules and messages of the settings page), not by the platform.
+var platformSettings = builder.AddMatPlatform<SplitPlatform>(SplitPlatform.Describe, options => options.CheckValues = false);
 
 builder.Services.AddDbContext<AppDbContext>((serviceProvider, options) =>
 {
@@ -62,7 +69,9 @@ builder.Services.AddAuthentication(MatSplitClaims.AuthenticationScheme)
             context, StatusCodes.Status401Unauthorized);
         options.Events.OnRedirectToAccessDenied = context => WriteApiStatusOrRedirect(
             context, StatusCodes.Status403Forbidden);
-    });
+    })
+    // Sign-in through MatIdentity, only when MATIDENTITY_AUTHORITY is set (nothing changes without it).
+    .AddMatIdentitySignIn<SplitIdentityUsers>(platformSettings, options => options.CookieScheme = MatSplitClaims.AuthenticationScheme);
 
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(MatSplitClaims.AdminOnlyPolicy, policy => policy
@@ -171,14 +180,17 @@ app.UseWhen(
 
 app.UseStaticFiles();
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseMatSplitSessionValidation();
 app.UseAuthorization();
 
 app.MapRazorPages();
 app.MapSyncApi();
+app.MapMatPlatform();
 
-// Container health probe, must stay anonymous.
+// Container health probe of the first releases, must stay anonymous (the Mattiverse catalog still
+// calls it). The platform health with its checks is /api/health.
 app.MapGet("/health", () => Results.Ok(new
 {
     status = "ok",
@@ -251,6 +263,7 @@ static async Task InitializeDatabaseAsync(WebApplication app)
     DataVolumeGuard.EnsureDatabaseIsWritable(scope.ServiceProvider.GetRequiredService<MatSplitPaths>(), logger);
 
     await db.Database.EnsureCreatedAsync();
+    await SchemaUpgrader.UpgradeAsync(db, logger);
 
     try
     {

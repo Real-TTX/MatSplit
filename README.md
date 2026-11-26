@@ -12,7 +12,7 @@ One container, no cloud, no third-party services.
 
 </div>
 
-![The group overview with the left menu and the "Meine Gruppen" start screen](docs/images/groups.png)
+![The "Meine Gruppen" start screen with the left menu and one card per group showing its balance, members and spending](docs/images/groups.png)
 
 ---
 
@@ -84,7 +84,7 @@ even everyone out, each with a PayPal shortcut and a "book as paid" button.
 
 ### Members with filters
 
-![The members tab filtered by all, admins, users and guests](docs/images/members.png)
+![The members tab with each balance and the filters for all, admins, users and guests](docs/images/members.png)
 
 Filter the members by everyone, group admins, registered users or link guests. Group admins
 add and edit memberships from here; the invite link lives on its own share screen.
@@ -100,14 +100,14 @@ participant shows their computed share right away – the exact cent split happe
 
 | Share a group | Administration |
 |---|---|
-| ![The share screen with the invite link and messenger shortcuts](docs/images/share.png) | ![The admin overview with tiles for users, groups and configuration](docs/images/admin.png) |
+| ![The share screen with the invite link, messenger shortcuts and the read-only link](docs/images/share.png) | ![The admin overview with tiles for users, groups, expenses, payments, sessions and configuration](docs/images/admin.png) |
 
-An invite link with copy, WhatsApp and Telegram shortcuts; and an admin area with users,
-groups, settings and per-installation statistics.
+An invite link with copy, WhatsApp and Telegram shortcuts (plus the read-only link below it);
+and an admin area with users, groups, settings and per-installation statistics.
 
 ### A public read-only link
 
-![The public read-only view of a group with balance, settlements and transactions](docs/images/readonly-view.png)
+![The public read-only view of a group with its totals, the open settlement amount and the transaction list](docs/images/readonly-view.png)
 
 Turn on a **read-only link** to show the current state of a group to anyone – balance,
 settlements, transactions and members – without a login and without the ability to change
@@ -152,7 +152,7 @@ docker compose up -d
 ```
 
 Open **http://localhost:4774** and sign in with **`admin` / `admin`** (health check:
-`/health`). The first start also seeds a small demo group so the app is not empty. The
+`/api/health`). The first start also seeds a small demo group so the app is not empty. The
 `matsplit-data` volume keeps the database, the configuration, the receipts and the session
 keys, so an update is just `docker compose pull && docker compose up -d`.
 
@@ -185,8 +185,14 @@ dotnet run --project src/MatSplit.Web/MatSplit.Web.csproj
 |---|---|---|
 | `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` turns on detailed error pages |
 | `ASPNETCORE_URLS` | `http://+:8080` | Internal listener |
+| `MATSPLIT_ADMIN_PASSWORD` | empty (`admin`) | Password of the administrator `admin` that is created while there is none; Mattiverse sets a generated value. An existing account is never changed |
 | `MATSPLIT_DATA_DIR` | `/data` | Root for db, config, receipts, keys and logs |
 | `TZ` | `Europe/Berlin` | Container time zone |
+| `MAT_API_KEY` | – | Key for the protected part of the [platform API](#platform-api) (header `X-Api-Key`). Not set = only MatIdentity tokens are accepted there |
+| `MATIDENTITY_AUTHORITY` | – | Public address of [MatIdentity](#sign-in-with-matidentity) (`https://id.example.com`). Set = sign-in through MatIdentity |
+| `MATIDENTITY_CLIENT_ID` | `matsplit` | The client of MatSplit in MatIdentity (also the audience of API tokens) |
+| `MATIDENTITY_CLIENT_SECRET` | – | Its secret |
+| `MATIDENTITY_INTERNAL_URL` | – | Where MatSplit itself reaches MatIdentity when that differs from the public address (inside Docker, e.g. `http://matidentity:2300`): discovery, keys and token requests go there, the browser and the expected issuer stay public |
 
 TLS and the domain belong to a reverse proxy in front (nginx, Traefik, Caddy): forward to
 `http://<host>:4774` and set `X-Forwarded-Proto` / `X-Forwarded-For` for correct redirects.
@@ -214,10 +220,71 @@ The directories are created inside the image and owned by the `app` user (uid/gi
 fresh Docker volume inherits those permissions. For a **bind mount** the host directory must
 belong to that user: `sudo chown -R 1654:1654 /srv/matsplit`.
 
+### Sign-in with MatIdentity
+
+Optional single sign-on through **MatIdentity**, the identity app of the Mat family. Without
+`MATIDENTITY_AUTHORITY` nothing changes. With it:
+
+- Register MatSplit as a client in MatIdentity with the redirect address
+  `https://<matsplit>/signin-oidc`, the sign-out address `https://<matsplit>/signout-callback-oidc` and the
+  back-channel logout address `https://<matsplit>/signout-backchannel`
+  (roles `admin` / `user`), and pass its id and secret as `MATIDENTITY_CLIENT_ID` /
+  `MATIDENTITY_CLIENT_SECRET`. MatSplit signs in with OpenID Connect (authorization code + PKCE,
+  scopes `openid profile email roles offline_access`).
+- **Automatic sign-in:** whoever opens a page that needs a sign-in goes straight to MatIdentity.
+  The local form stays reachable at **`/Account/Login?local=1`** – the way in for the
+  administrator when MatIdentity is down (an unreachable MatIdentity also falls back to it).
+  Invite links, link guests and the read-only link work exactly as before, without MatIdentity.
+- **The person:** found by the claim `sub` (stored in `Users.ExternalSubject`). An existing account
+  with the same e-mail address is **not linked by the address alone** – anyone can type any address
+  into their own profile, so whoever pre-claimed an address would otherwise receive its owner at the
+  first sign-in. When exactly one active, unlinked account with a password has the address, MatSplit
+  keeps a pending link (MatPlatform `MatIdentityPendingLink`: a protected cookie, 10 minutes) and shows
+  `/Account/Login?local=1&link=1`: sign in once with that account's password and it is linked (the
+  claim `role` applies, the history says "linked with MatIdentity"); another account signing in links
+  nothing; *Abbrechen* deletes the pending link. Otherwise (no match, several matches, a match linked to
+  another `sub`, or a match without a password such as a link guest) a new user is created from
+  `name` / `preferred_username` and `email` (without the address when another account has it). Then
+  the normal MatSplit session starts. Deleted accounts stay locked out.
+- **The role:** when MatIdentity sends the claim `role` (`admin` or `user`), MatSplit sets
+  Admin / User at every sign-in (the last administrator is never demoted); without the claim
+  MatSplit keeps managing the roles itself.
+- **Sign-out** ends the session in MatSplit and at MatIdentity.
+- **Back-channel logout** (MatPlatform 1.4.0): when the person signs out at MatIdentity (or an
+  administrator ends their sessions there), MatIdentity posts a signed logout token to
+  `POST /signout-backchannel`. A token with a `sid` ends the MatSplit sessions that started with it
+  (`UserSessions.IdentitySessionId`), one with the `sub` alone every session of that user; the next
+  request of such a browser is signed out. It is written to the history ("Abgemeldet").
+- Over plain `http` the authority is accepted only for development (`http://localhost:2300`).
+
+### Platform API
+
+MatSplit implements the platform contract of the Mat apps
+([MatDesign `docs/PLATFORM.md`](https://github.com/real-ttx/matdesign/blob/main/docs/PLATFORM.md)),
+so Mattiverse and other apps can show, watch and set it up without knowing it beforehand:
+
+| Endpoint | Access | Answer |
+|---|---|---|
+| `GET /api` | anonymous | the **MatApiDefinition** (pages, tiles, fields, actions, roles), with `ETag` |
+| `GET /api/health` | anonymous | `ok` / `degraded` (200) or `down` (503), with a database check; the Docker `HEALTHCHECK` uses it |
+| `GET /api/state`, `GET /api/state/{key}` | key or token | tiles: groups, people, guests, expenses of the last 30 days, open settlements, receipt storage, last entry |
+| `GET /api/configure`, `PUT /api/configure` | key or token | application name, default currency, invite links, session lifetime, maximum receipt size – checked by the same rules as *Administration → Einstellungen* |
+| `POST /api/actions/{id}` | key or token | `cleanupSessions` (remove expired sessions); `openAdmin` / `openSettings` are links |
+
+*Key* is the header `X-Api-Key` with the value of `MAT_API_KEY` (no key set = the key is off);
+*token* is a bearer token of MatIdentity for the audience `MATIDENTITY_CLIENT_ID`. The old
+`/health` stays for existing health checks.
+
+```bash
+curl http://localhost:4774/api
+curl -H "X-Api-Key: $MAT_API_KEY" http://localhost:4774/api/state
+```
+
 ## How it is built
 
 - **ASP.NET Core 10** (Razor Pages), **EF Core** with SQLite; the schema is created on start
-  via `EnsureCreated()` (no migrations yet)
+  via `EnsureCreated()` (no migrations yet); columns added later get an idempotent step in
+  `Data/SchemaUpgrader.cs`
 - Cookie authentication with its own `UserSessions` table; sessions survive restarts because
   the DataProtection keys live on the `/data` volume
 - **Money is always a `long` in cents** (`…Cents`) – never floating point
@@ -227,7 +294,14 @@ belong to that user: `sudo chown -R 1654:1654 /srv/matsplit`.
   framework, no build step, no CDN, works offline. The toolkit is a copy under `wwwroot/matui/`
   (updated from MatDesign, never loaded from elsewhere); what is only MatSplit's lives in
   `wwwroot/css/app.css`
-- Non-root container (`app`, uid `1654`) with a `HEALTHCHECK` on `/health`
+- Non-root container (`app`, uid `1654`) with a `HEALTHCHECK` on `/api/health`
+- The platform contract comes from **MatPlatform**, the shared package of MatDesign (`src/MatPlatform`), as a copy
+  in `src/MatSplit.Web/MatPlatform/` (never edited here; updated from MatDesign with
+  `node tools/matplatform-copy.js <path to>/MatSplit/src/MatSplit.Web`; the version is in `MatPlatform/matplatform.version`). It serves the endpoints, checks the key and the
+  tokens and wires the sign-in through MatIdentity. MatSplit's part is in `Platform/`: `SplitPlatform.cs` (the
+  description and the values; the settings are checked by `AppConfigRules`, not by the package) and
+  `SplitIdentityUsers.cs` (a person of MatIdentity becomes a local user and is signed in with MatSplit's cookie)
+- Tests: `dotnet test` runs `tests/MatSplit.Tests` (xUnit, the whole app in memory)
 - The interface is German; the code and its comments are English
 
 ## Branches & versioning

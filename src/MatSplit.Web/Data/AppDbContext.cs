@@ -59,10 +59,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         entity.Property(x => x.IsAnonymous).HasColumnName("IsAnonymous").IsRequired();
         entity.Property(x => x.MergedIntoUserId).HasColumnName("MergedIntoUserId");
         entity.Property(x => x.ThemePreference).HasColumnName("ThemePreference").HasConversion<int>().IsRequired();
+        entity.Property(x => x.ExternalSubject).HasColumnName("ExternalSubject").HasMaxLength(200);
 
         entity.HasIndex(x => x.Token).IsUnique().HasDatabaseName("IX_Users_Token");
         entity.HasIndex(x => x.Email).HasDatabaseName("IX_Users_Email");
         entity.HasIndex(x => x.MergedIntoUserId).HasDatabaseName("IX_Users_MergedIntoUserId");
+        entity.HasIndex(x => x.ExternalSubject)
+            .IsUnique()
+            .HasFilter("\"ExternalSubject\" IS NOT NULL")
+            .HasDatabaseName("IX_Users_ExternalSubject");
 
         entity.HasOne(x => x.MergedIntoUser)
             .WithMany()
@@ -82,10 +87,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         entity.Property(x => x.ExpiresUtc).HasColumnName("ExpiresUtc").IsRequired();
         entity.Property(x => x.LastSeenUtc).HasColumnName("LastSeenUtc").IsRequired();
         entity.Property(x => x.UserAgent).HasColumnName("UserAgent").HasMaxLength(512);
+        entity.Property(x => x.IdentitySessionId).HasColumnName("IdentitySessionId").HasMaxLength(256);
 
         entity.HasIndex(x => x.Token).IsUnique().HasDatabaseName("IX_UserSessions_Token");
         entity.HasIndex(x => x.UserId).HasDatabaseName("IX_UserSessions_UserId");
         entity.HasIndex(x => x.ExpiresUtc).HasDatabaseName("IX_UserSessions_ExpiresUtc");
+        entity.HasIndex(x => x.IdentitySessionId).HasDatabaseName("IX_UserSessions_IdentitySessionId");
 
         entity.HasOne(x => x.User)
             .WithMany(x => x.Sessions)

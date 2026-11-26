@@ -13,6 +13,68 @@ Versionierung nach dem in der [README](README.md#versionierungsschema) beschrieb
 - Export der Gruppenhistorie (CSV/PDF).
 - EF-Core-Migrations als Ersatz fuer `EnsureCreated()`.
 
+## [0.7.0] - 2026-11-26
+
+### Hinzugefuegt
+
+- **Plattform-Vertrag der Mat-Apps** (MatDesign `docs/PLATFORM.md`): `GET /api` (MatApiDefinition mit
+  Kacheln, Einstellungen, Aktionen und den Rollen `admin` / `user`), `GET /api/health` (Datenbank-Pruefung,
+  503 bei `down`), `GET /api/state`, `GET|PUT /api/configure` und `POST /api/actions/{id}`, geschuetzt mit
+  `X-Api-Key` = `MAT_API_KEY` oder einem Bearer-Token von MatIdentity. Die Einstellungen prueft dieselbe
+  Regel wie *Administration → Einstellungen* (`AppConfigRules`).
+- **Anmeldung ueber MatIdentity** (optional, `MATIDENTITY_AUTHORITY`, `MATIDENTITY_CLIENT_ID`,
+  `MATIDENTITY_CLIENT_SECRET`, `MATIDENTITY_INTERNAL_URL`): automatische Weiterleitung, lokale Anmeldung unter
+  `/Account/Login?local=1`, Zuordnung per `sub` bzw. E-Mail, Rolle aus dem Claim `role`, Abmelden auch bei
+  MatIdentity. Einladungslinks, Gaeste und der Nur-Lese-Link bleiben unveraendert.
+- **Installation ohne Bildschirm** (`MATSPLIT_ADMIN_PASSWORD`): der Administrator `admin`, der angelegt wird,
+  solange es keinen gibt, bekommt dieses Passwort statt `admin` (Mattiverse setzt einen erzeugten Wert). Ohne die
+  Variable bleibt es bei `admin` / `admin`; das Passwort eines bestehenden Kontos wird nie geaendert.
+- Testprojekt `tests/MatSplit.Tests`.
+
+### Geaendert
+
+- **Back-Channel-Logout** (MatPlatform **1.4.0**): `POST /signout-backchannel` nimmt das Logout-Token von
+  MatIdentity an. Mit `sid` endet die MatSplit-Sitzung, die damit begann (neue Spalte
+  `UserSessions.IdentitySessionId`, per `SchemaUpgrader`), mit `sub` allein jede Sitzung des Benutzers; der
+  naechste Request dieses Browsers ist abgemeldet. Verlaufseintrag "Abgemeldet".
+- Der Docker-`HEALTHCHECK` ruft `/api/health` auf; `/health` bleibt erhalten.
+- Plattform-Vertrag und Anmeldung ueber MatIdentity kommen aus dem gemeinsamen Paket **MatPlatform 1.4.0** von
+  MatDesign (Kopie unter `src/MatSplit.Web/MatPlatform/`); die eigenen Kopien (`MatApiDefinition.cs`,
+  `PlatformEndpoints.cs`, `ApiAccess.cs`, `MatIdentityAuthentication.cs`, ...) sind entfernt. Das JSON von `/api`,
+  `/api/state` und `/api/configure` bleibt gleich (ein Test haelt es fest); Umlaute stehen jetzt unmaskiert im JSON,
+  `GET /api/state/{key}` schreibt `"value": null` statt es wegzulassen, und die Meldungen von 404 folgen
+  `Accept-Language`.
+- Hinter einem TLS-Proxy (Matcad) kommt das Schema bei der Anmeldung ueber MatIdentity aus `X-Forwarded-Proto`
+  (MatPlatform **1.2.0**): die `redirect_uri` ist `https://...` und die Correlation-Cookies sind `Secure`. Nur das
+  Schema; Client-Adresse und Host bleiben bei der eigenen Proxy-Regel.
+- **MatUi 0.8.2** (vorher 0.1.0): die ganze Kopie unter `wwwroot/matui/` samt `matui.manifest.json` und
+  `CHANGELOG.md`, damit `tools/matui-check.js` von MatDesign den Stand pruefen kann. Mit dabei u. a. Tabellen als
+  Datensatz-Karten auf dem Handy, Toasts, die nicht mehr im Weg stehen, und 16 px in allen Feldern auf
+  Touch-Geraeten (die eigene Regel in `app.css` dafuer ist entfernt); seit 0.8.2 scrollt das Dokument der
+  App-Shell nie als Ganzes. Service-Worker-Cache `v9`.
+- **Eingabefelder sind durchgehend MatUi-Controls** (`ms-field`): Datum im Datums-Picker (`data-picker="date"`,
+  Kalender auf Deutsch, Leeren bei optionalen Feldern), Zahlen im Stepper mit Minus/Plus (Einstellungen,
+  Personenzahl, Anteile je Mitglied), Passwoerter mit Auge zum Anzeigen, das Belegfoto im Datei-Upload mit
+  Ablagezone, Vorschaubild, Entfernen, Einfuegen aus der Zwischenablage und der Groessengrenze in Worten. Die
+  gesendeten Werte sind unveraendert (ISO-Datum, Zahl, Datei).
+- Belegfoto: `receipt-capture.js` verkleinert nur noch und oeffnet die Kamera, jetzt in einem MatUi-Dialog;
+  ein Handyfoto ueber der Groessengrenze wird verkleinert und dann doch angenommen. Die nicht benutzte zweite
+  Kamera in `site.js` ist entfernt.
+
+### Sicherheit
+
+- **Anmeldung ueber MatIdentity verknuepft ein Konto nicht mehr allein ueber die E-Mail-Adresse.** Wer die
+  Adresse eines anderen in sein eigenes Profil schrieb, haette dessen erste Anmeldung ueber MatIdentity in
+  sein Konto bekommen. Jetzt fuehrt ein Treffer per E-Mail auf `/Account/Login?local=1&link=1`: erst die
+  Anmeldung genau dieses Kontos mit seinem Passwort verknuepft es; ein anderes Konto verknuepft nichts,
+  *Abbrechen* verwirft die Anfrage (10 Minuten gueltig). Ein Konto ohne Passwort (Link-Gast) wird nie
+  verknuepft. MatPlatform **1.1.0** (`MatIdentityPendingLink`, `MatIdentitySignInResult.LinkRequired`).
+
+### Hinweise
+
+- Neue Spalte `Users.ExternalSubject`. Sie wird beim Start in bestehenden Datenbanken automatisch
+  ergaenzt (`Data/SchemaUpgrader.cs`, idempotent) – kein manueller Eingriff noetig.
+
 ## [0.6.0] - 2026-10-14
 
 ### Geaendert
@@ -200,7 +262,8 @@ lauffaehig als einzelner Docker-Container.
 - Kein Multi-Arch-Image: der CI-Build erzeugt nur `linux/amd64`.
 - Kein integriertes TLS — HTTPS bitte ueber einen Reverse Proxy davor.
 
-[Unreleased]: https://github.com/Real-TTX/MatSplit/compare/v0.6.0...dev
+[Unreleased]: https://github.com/Real-TTX/MatSplit/compare/v0.7.0...dev
+[0.7.0]: https://github.com/Real-TTX/MatSplit/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Real-TTX/MatSplit/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Real-TTX/MatSplit/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Real-TTX/MatSplit/compare/v0.3.0...v0.4.0
