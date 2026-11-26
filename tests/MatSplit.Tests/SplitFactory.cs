@@ -38,8 +38,9 @@ public class SplitFactory : WebApplicationFactory<Program>
     {
     }
 
-    protected SplitFactory(bool withKey, string? authority, bool reachable = true)
+    protected SplitFactory(bool withKey, string? authority, bool reachable = true, string? adminPassword = null)
     {
+        Environment.SetEnvironmentVariable(MatSplit.Web.Data.DbInitializer.AdminPasswordVariable, adminPassword);
         _authority = authority;
         _reachable = reachable;
         Environment.SetEnvironmentVariable("MATSPLIT_DATA_DIR", _data);
@@ -115,6 +116,12 @@ public sealed class NoKeyFactory() : SplitFactory(withKey: false, authority: nul
 public sealed class IdentityFactory() : SplitFactory(withKey: true, authority: IdentityFactory.Authority)
 {
     public const string Authority = "http://identity.test";
+}
+
+/// <summary>A headless install as Mattiverse does it: <c>MATSPLIT_ADMIN_PASSWORD</c> and MatIdentity are set.</summary>
+public sealed class HeadlessFactory() : SplitFactory(withKey: true, authority: IdentityFactory.Authority, adminPassword: HeadlessFactory.Password)
+{
+    public const string Password = "Generated-0123456789";
 }
 
 /// <summary>With <c>MATIDENTITY_AUTHORITY</c> pointing at an address where nothing answers (MatIdentity is down).</summary>

@@ -31,6 +31,38 @@ public sealed class LocalSignInTests(SplitFactory site) : IClassFixture<SplitFac
     }
 }
 
+/// <summary>A headless install (<c>MATSPLIT_ADMIN_PASSWORD</c>): the seeded administrator has that password, not <c>admin</c>.</summary>
+public sealed class HeadlessInstallTests(HeadlessFactory site) : IClassFixture<HeadlessFactory>
+{
+    [Fact]
+    public async Task The_first_visit_ends_at_matidentity_and_the_seeded_administrator_has_the_given_password()
+    {
+        var browser = site.Browser();
+        var login = await browser.GetAsync("/Account/Login");
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        Assert.StartsWith(IdentityFactory.Authority + "/connect/authorize", login.Headers.Location!.OriginalString);
+
+        // admin/admin of an installation by hand does not exist here.
+        Assert.Equal(HttpStatusCode.OK, (await SignInAsync(browser, "admin")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Redirect, (await SignInAsync(browser, HeadlessFactory.Password)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/Admin")).StatusCode);
+    }
+
+    private static async Task<HttpResponseMessage> SignInAsync(HttpClient browser, string password)
+    {
+        var html = await browser.GetStringAsync("/Account/Login?local=1");
+        var token = System.Text.RegularExpressions.Regex.Match(html, @"name=""__RequestVerificationToken"" type=""hidden"" value=""([^""]+)""").Groups[1].Value;
+        return await browser.PostAsync("/Account/Login?local=1", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Input.EmailOrName"] = "admin",
+            ["Input.Password"] = password,
+            ["Input.RememberMe"] = "true",
+        }));
+    }
+}
+
 /// <summary>With <c>MATIDENTITY_AUTHORITY</c>: the automatic sign-in at MatIdentity, the local way in with <c>?local=1</c>, guests stay guests.</summary>
 public sealed class IdentitySignInTests(IdentityFactory site) : IClassFixture<IdentityFactory>
 {

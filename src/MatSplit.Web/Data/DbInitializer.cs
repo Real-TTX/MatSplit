@@ -17,6 +17,16 @@ public static class DbInitializer
 
     public const string DefaultAdminEmail = "admin@matsplit.local";
 
+    /// <summary>The variable whose value is the password of the seeded administrator (a headless install: Mattiverse sets a generated value).</summary>
+    public const string AdminPasswordVariable = "MATSPLIT_ADMIN_PASSWORD";
+
+    /// <summary>
+    /// The password the seeded administrator gets: the value of <c>MATSPLIT_ADMIN_PASSWORD</c>, else <see cref="DefaultAdminPassword"/> as before.
+    /// It is used only when the administrator is created; the password of an existing account is never changed from here.
+    /// </summary>
+    public static string SeedAdminPassword()
+        => Environment.GetEnvironmentVariable(AdminPasswordVariable) is { } value && !string.IsNullOrWhiteSpace(value) ? value : DefaultAdminPassword;
+
     public const string DemoGroupName = "Demo: Urlaub Mallorca";
 
     /// <summary>Synchronous wrapper around <see cref="SeedAsync"/>.</summary>
@@ -45,12 +55,13 @@ public static class DbInitializer
             return existing;
         }
 
+        var password = SeedAdminPassword();
         var admin = new User
         {
             Token = Guid.NewGuid().ToString(),
             DisplayName = DefaultAdminLogin,
             Email = DefaultAdminEmail,
-            PasswordHash = PasswordHasher.Hash(DefaultAdminPassword),
+            PasswordHash = PasswordHasher.Hash(password),
             Role = UserRole.Admin,
             IsAnonymous = false,
             ThemePreference = ThemeMode.System,
@@ -60,9 +71,16 @@ public static class DbInitializer
         db.Users.Add(admin);
         await db.SaveChangesAsync(cancellationToken);
 
-        logger.LogWarning(
-            "Created default administrator {Login} with the default password. Please change it after the first login.",
-            DefaultAdminLogin);
+        if (password == DefaultAdminPassword)
+        {
+            logger.LogWarning(
+                "Created default administrator {Login} with the default password. Please change it after the first login.",
+                DefaultAdminLogin);
+        }
+        else
+        {
+            logger.LogInformation("Created administrator {Login} with the password of {Variable}.", DefaultAdminLogin, AdminPasswordVariable);
+        }
 
         return admin;
     }

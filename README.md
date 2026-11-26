@@ -185,6 +185,7 @@ dotnet run --project src/MatSplit.Web/MatSplit.Web.csproj
 |---|---|---|
 | `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` turns on detailed error pages |
 | `ASPNETCORE_URLS` | `http://+:8080` | Internal listener |
+| `MATSPLIT_ADMIN_PASSWORD` | empty (`admin`) | Password of the administrator `admin` that is created while there is none; Mattiverse sets a generated value. An existing account is never changed |
 | `MATSPLIT_DATA_DIR` | `/data` | Root for db, config, receipts, keys and logs |
 | `TZ` | `Europe/Berlin` | Container time zone |
 | `MAT_API_KEY` | – | Key for the protected part of the [platform API](#platform-api) (header `X-Api-Key`). Not set = only MatIdentity tokens are accepted there |

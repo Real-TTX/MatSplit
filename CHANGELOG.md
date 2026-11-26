@@ -18,6 +18,9 @@ Versionierung nach dem in der [README](README.md#versionierungsschema) beschrieb
   `MATIDENTITY_CLIENT_SECRET`, `MATIDENTITY_INTERNAL_URL`): automatische Weiterleitung, lokale Anmeldung unter
   `/Account/Login?local=1`, Zuordnung per `sub` bzw. E-Mail, Rolle aus dem Claim `role`, Abmelden auch bei
   MatIdentity. Einladungslinks, Gaeste und der Nur-Lese-Link bleiben unveraendert.
+- **Installation ohne Bildschirm** (`MATSPLIT_ADMIN_PASSWORD`): der Administrator `admin`, der angelegt wird,
+  solange es keinen gibt, bekommt dieses Passwort statt `admin` (Mattiverse setzt einen erzeugten Wert). Ohne die
+  Variable bleibt es bei `admin` / `admin`; das Passwort eines bestehenden Kontos wird nie geaendert.
 - Testprojekt `tests/MatSplit.Tests`.
 
 ### Geaendert

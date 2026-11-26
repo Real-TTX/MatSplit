@@ -540,7 +540,8 @@ Layout:
 Beim Start: Verzeichnisse anlegen -> `EnsureCreatedAsync()` -> `PRAGMA journal_mode=WAL`
 -> `DbInitializer.SeedAsync` -> `SessionService.CleanupExpiredAsync()`.
 
-Seed-Daten: Admin `admin` / Passwort `admin` (E-Mail `admin@matsplit.local`) und
+Seed-Daten: Admin `admin` / Passwort `admin` bzw. der Wert von `MATSPLIT_ADMIN_PASSWORD`
+(E-Mail `admin@matsplit.local`; ein bestehendes Konto bleibt unveraendert) und
 die Demo-Gruppe "Demo: Urlaub Mallorca" mit 4 Mitgliedern (Familie Meyer hat
 `ShareFactor = 3`), drei Ausgaben (davon eine mit festem Anteil) und einer Zahlung.
 Die Demo-Gruppe wird nur erzeugt, wenn noch keine Gruppe existiert.
