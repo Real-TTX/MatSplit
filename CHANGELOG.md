@@ -7,6 +7,14 @@ Versionierung nach dem in der [README](README.md#versionierungsschema) beschrieb
 
 ## [Unreleased]
 
+### Geplant
+
+- Bestehende Benutzer per E-Mail in Gruppen einladen (aktuell: Einladungslink).
+- Export der Gruppenhistorie (CSV/PDF).
+- EF-Core-Migrations als Ersatz fuer `EnsureCreated()`.
+
+## [0.8.0] - 2026-11-29
+
 ### Hinzugefuegt
 
 - **MatSplit auf dem Home-Screen von MatOS** (vormals Mattiverse, Plattform-Vertrag 2): ein Launcher *MatSplit*
@@ -104,12 +112,6 @@ Versionierung nach dem in der [README](README.md#versionierungsschema) beschrieb
 - Die Rueckfrage zum Loeschen einer Zahlung oder Ausgabe nennt nach einem abgelehnten Speichern die gespeicherten Werte,
   nicht die eingegebenen.
 - Der Statusfilter der Benutzer- und Gruppenliste meldet nach einer Suche nicht mehr "Dieses Feld darf nicht leer sein.".
-
-### Geplant
-
-- Bestehende Benutzer per E-Mail in Gruppen einladen (aktuell: Einladungslink).
-- Export der Gruppenhistorie (CSV/PDF).
-- EF-Core-Migrations als Ersatz fuer `EnsureCreated()`.
 
 ## [0.7.0] - 2026-11-26
 
@@ -360,7 +362,8 @@ lauffaehig als einzelner Docker-Container.
 - Kein Multi-Arch-Image: der CI-Build erzeugt nur `linux/amd64`.
 - Kein integriertes TLS — HTTPS bitte ueber einen Reverse Proxy davor.
 
-[Unreleased]: https://github.com/Real-TTX/MatSplit/compare/v0.7.0...dev
+[Unreleased]: https://github.com/Real-TTX/MatSplit/compare/v0.8.0...dev
+[0.8.0]: https://github.com/Real-TTX/MatSplit/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Real-TTX/MatSplit/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Real-TTX/MatSplit/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Real-TTX/MatSplit/compare/v0.4.0...v0.5.0
