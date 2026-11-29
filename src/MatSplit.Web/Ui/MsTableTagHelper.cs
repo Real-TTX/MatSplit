@@ -31,6 +31,12 @@ public sealed class MsTableTagHelper : MsTagHelperBase
     /// <summary>Keeps the header row visible while scrolling.</summary>
     public bool StickyHead { get; set; }
 
+    /// <summary>
+    /// A table that cannot become cards keeps every column and scrolls sideways in its frame (<c>data-table-scroll</c>,
+    /// TABLE-04). Without it a table that is too wide above 720 px drops its <c>mat-hide-sm</c> columns, the last one first.
+    /// </summary>
+    public bool Scroll { get; set; }
+
     public override async Task ProcessAsync(TagHelperContext context, TagHelperOutput output)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -60,6 +66,12 @@ public sealed class MsTableTagHelper : MsTagHelperBase
         var wrap = new TagBuilder("div");
         wrap.AddCssClass(MsHtml.Classes("mat-table-wrap", StickyHead ? "mat-table-wrap--sticky" : null));
         wrap.Attributes["id"] = id + "-wrap";
+
+        if (Scroll)
+        {
+            wrap.Attributes["data-table-scroll"] = "true";
+        }
+
         wrap.InnerHtml.AppendHtml(table);
 
         MsHtml.CopyAttributes(output, table);

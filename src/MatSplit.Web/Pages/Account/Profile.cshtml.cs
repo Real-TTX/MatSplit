@@ -6,7 +6,6 @@ using MatSplit.Web.Services;
 using MatSplit.Web.Ui;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace MatSplit.Web.Pages.Account;
 
@@ -36,6 +35,12 @@ public class ProfileModel(
 
     public string? UserToken { get; private set; }
 
+    /// <summary>The stored e-mail address, shown in the head of the page (the form may hold a typed one).</summary>
+    public string? Email { get; private set; }
+
+    /// <summary>The stored theme of the account: the segmented control marks it (it applies and saves at once).</summary>
+    public ThemeMode Theme { get; private set; } = ThemeMode.System;
+
     public UserRole Role { get; private set; } = UserRole.Anonymous;
 
     /// <summary>True for link guests: no password yet.</summary>
@@ -48,13 +53,6 @@ public class ProfileModel(
     public string? PayPalPreview { get; private set; }
 
     public IReadOnlyList<SessionRow> SessionRows { get; private set; } = [];
-
-    public IReadOnlyList<SelectListItem> ThemeOptions { get; } =
-    [
-        new SelectListItem("System folgen", nameof(ThemeMode.System)),
-        new SelectListItem("Immer hell", nameof(ThemeMode.Light)),
-        new SelectListItem("Immer dunkel", nameof(ThemeMode.Dark))
-    ];
 
     public sealed class InputModel
     {
@@ -71,10 +69,6 @@ public class ProfileModel(
         [StringLength(200, ErrorMessage = "Maximal 200 Zeichen.")]
         [Display(Name = "PayPal-Adresse")]
         public string? PayPalAddress { get; set; }
-
-        [Required(ErrorMessage = "Bitte ein Farbschema w\u00e4hlen.")]
-        [Display(Name = "Farbschema")]
-        public ThemeMode Theme { get; set; } = ThemeMode.System;
 
         [Display(Name = "Passwort \u00e4ndern")]
         public bool ChangePassword { get; set; }
@@ -94,14 +88,40 @@ public class ProfileModel(
         public string? ConfirmPassword { get; set; }
     }
 
-    /// <summary>One row of the session table.</summary>
+    /// <summary>One row of the list of signed-in devices (the times are local already).</summary>
     public sealed record SessionRow(
         long Id,
         string Device,
         DateTime CreatedUtc,
         DateTime LastSeenUtc,
         DateTime ExpiresUtc,
-        bool IsCurrent);
+        bool IsCurrent)
+    {
+        /// <summary>A phone or a tablet (iPhone, iPad, Android): the row shows a phone instead of a screen.</summary>
+        public bool IsPhone => Device.StartsWith("iPhone", StringComparison.Ordinal)
+            || Device.StartsWith("iPad", StringComparison.Ordinal)
+            || Device.StartsWith("Android", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A moment in words, the way a phone says it: "heute, 14:05", "gestern, 09:12", otherwise "28.11.2026, 18:30".
+    /// </summary>
+    public static string DescribeMoment(DateTime moment, DateTime now)
+    {
+        var time = moment.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+        if (moment.Date == now.Date)
+        {
+            return "heute, " + time;
+        }
+
+        if (moment.Date == now.Date.AddDays(-1))
+        {
+            return "gestern, " + time;
+        }
+
+        return moment.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture) + ", " + time;
+    }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
@@ -121,6 +141,12 @@ public class ProfileModel(
         if (user is null)
         {
             return RedirectToPage("/Account/Login");
+        }
+
+        if (IsAnonymousAccount)
+        {
+            // The form of a guest has no e-mail field; whatever comes under its name is not checked and not stored.
+            ModelState.Remove("Input.Email");
         }
 
         var payPal = string.IsNullOrWhiteSpace(Input.PayPalAddress) ? null : Input.PayPalAddress!.Trim();
@@ -155,10 +181,13 @@ public class ProfileModel(
 
         var newPassword = Input.ChangePassword ? Input.NewPassword : null;
 
+        // A guest has no e-mail field in this form (the address is given in "Konto sichern"): a Save keeps the stored one.
+        var email = IsAnonymousAccount ? user.Email : Input.Email;
+
         var result = await users.UpdateProfileAsync(
             user.Id,
             Input.DisplayName,
-            Input.Email,
+            email,
             payPal,
             newPassword,
             cancellationToken);
@@ -170,17 +199,7 @@ public class ProfileModel(
             return Page();
         }
 
-        if (Input.Theme != user.ThemePreference)
-        {
-            var themeResult = await users.SetThemeAsync(user.Id, Input.Theme, cancellationToken);
-            if (themeResult.IsFailure)
-            {
-                ModelState.AddModelError(string.Empty, themeResult.Error!);
-                PayPalPreview = BuildPreview(Input.PayPalAddress);
-                return Page();
-            }
-        }
-
+        // The theme is not part of this form: it is saved at once by OnPostThemeAsync, so a Save never overwrites it.
         if (!string.IsNullOrEmpty(newPassword))
         {
             await history.LogAsync(
@@ -432,6 +451,8 @@ public class ProfileModel(
 
         DisplayName = user.DisplayName;
         UserToken = user.Token;
+        Email = user.Email;
+        Theme = user.ThemePreference;
         Role = user.Role;
         IsAnonymousAccount = user.IsAnonymous || user.PasswordHash is null;
         HasPassword = user.PasswordHash is not null;
@@ -452,7 +473,7 @@ public class ProfileModel(
 
         var memberships = await groups.ListGroupsForUserAsync(user.Id, cancellationToken: cancellationToken);
 
-        this.SetTitle("Konto", user.DisplayName, "user");
+        this.SetTitle("Konto", "Profil, Design und angemeldete Geräte");
         this.SetBreadcrumb(new BreadcrumbItem("Konto"));
         this.SetMenuGroups(memberships.Select(x => new MenuGroupEntry(x.Id, x.Name)));
         ViewData["ThemeSaveUrl"] = ThemeSaveUrl;
@@ -467,8 +488,7 @@ public class ProfileModel(
         {
             DisplayName = user.DisplayName,
             Email = user.Email,
-            PayPalAddress = user.PayPalAddress,
-            Theme = user.ThemePreference
+            PayPalAddress = user.PayPalAddress
         };
     }
 

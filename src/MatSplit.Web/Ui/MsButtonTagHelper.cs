@@ -13,14 +13,32 @@ public sealed class MsButtonTagHelper : MsTagHelperBase
 {
     protected override string ControlName => "button";
 
-    /// <summary>primary, secondary, ghost or danger.</summary>
-    public string Kind { get; set; } = "secondary";
+    /// <summary>primary, secondary (the default), ghost or danger. A wizard button takes the kind of its role.</summary>
+    public string? Kind { get; set; }
 
     /// <summary>Button caption, alternatively use the child content.</summary>
     public string? Label { get; set; }
 
-    /// <summary>Icon name from the sprite.</summary>
+    /// <summary>Icon name from the sprite, in front of the caption.</summary>
     public string? Icon { get; set; }
+
+    /// <summary>Icon after the caption, for a button that leads on ("Weiter" with arrow-right).</summary>
+    [HtmlAttributeName("icon-end")]
+    public string? IconEnd { get; set; }
+
+    /// <summary>
+    /// The way out at the far end of a button row (<c>mat-btn--end</c>): "Abbrechen" of a wizard or a dialog, after the spacer.
+    /// Usually <c>kind="ghost"</c>.
+    /// </summary>
+    public bool End { get; set; }
+
+    /// <summary>
+    /// A button of a wizard (<c>ms-form wizard="true"</c>, FORM-26): next ("Weiter"), back ("Zurück"), skip ("Überspringen")
+    /// or submit ("Fertig"). The script shows each one where it belongs, so next, back and skip are written hidden. The
+    /// caption, icon and kind follow the toolkit unless the page sets them. A ms-form wizard draws these four itself as long
+    /// as the page writes none.
+    /// </summary>
+    public string? Wizard { get; set; }
 
     /// <summary>When set an anchor is rendered instead of a button.</summary>
     public string? Href { get; set; }
@@ -72,8 +90,19 @@ public sealed class MsButtonTagHelper : MsTagHelperBase
 
         var id = ResolveId();
         var children = await output.GetChildContentAsync();
-        var kind = ParseKind(Kind);
+        var wizard = WizardRole(Wizard);
+        var kind = ParseKind(Kind ?? (wizard is "next" or "submit" ? "primary" : null));
         var isLink = !string.IsNullOrWhiteSpace(Href);
+
+        if (wizard is not null)
+        {
+            ApplyWizardDefaults(wizard);
+
+            if (context.Items.TryGetValue(typeof(MsWizardContext), out var rawWizard) && rawWizard is MsWizardContext wizardForm)
+            {
+                wizardForm.HasButtons = true;
+            }
+        }
 
         var tag = new TagBuilder(isLink ? "a" : "button");
         tag.Attributes["id"] = id;
@@ -84,7 +113,19 @@ public sealed class MsButtonTagHelper : MsTagHelperBase
             string.Equals(Size, "lg", StringComparison.OrdinalIgnoreCase) ? "mat-btn--lg" : null,
             FullWidth ? "mat-btn--block" : null,
             IconOnly ? "mat-btn--icon" : null,
+            End ? "mat-btn--end" : null,
             CssClass));
+
+        if (wizard is not null)
+        {
+            // The script shows Continue, Back and Skip where they belong; the submit button is the one that is there without it.
+            tag.Attributes["data-wizard-" + wizard] = "true";
+
+            if (wizard is not "submit")
+            {
+                tag.Attributes["hidden"] = "hidden";
+            }
+        }
 
         if (isLink)
         {
@@ -152,7 +193,8 @@ public sealed class MsButtonTagHelper : MsTagHelperBase
 
         if (string.IsNullOrWhiteSpace(caption) && MsHtml.HasContent(children))
         {
-            caption = children.GetContent().Trim();
+            // The child content comes html encoded; the caption is encoded once more when it is written.
+            caption = System.Net.WebUtility.HtmlDecode(children.GetContent().Trim());
         }
 
         if (!string.IsNullOrWhiteSpace(Confirm))
@@ -191,17 +233,57 @@ public sealed class MsButtonTagHelper : MsTagHelperBase
             tag.InnerHtml.AppendHtml(span);
         }
 
+        if (!string.IsNullOrWhiteSpace(IconEnd))
+        {
+            tag.InnerHtml.AppendHtml(MsHtml.Icon(IconEnd));
+        }
+
         MsHtml.CopyAttributes(output, tag);
 
         if (context.Items.TryGetValue(typeof(MsButtonRowContext), out var raw) && raw is MsButtonRowContext row)
         {
-            row.Add(kind, tag);
+            row.Add(kind, tag, End);
             output.SuppressOutput();
             return;
         }
 
         output.TagName = null;
         output.Content.SetHtmlContent(tag);
+    }
+
+    private static string? WizardRole(string? wizard) => wizard?.Trim().ToLowerInvariant() switch
+    {
+        null or "" => null,
+        "next" or "continue" => "next",
+        "back" => "back",
+        "skip" => "skip",
+        "submit" or "finish" => "submit",
+        var other => throw new InvalidOperationException($"ms-button: wizard=\"{other}\" is not a wizard button (next, back, skip, submit).")
+    };
+
+    /// <summary>The caption, the icons and the type the toolkit gives a wizard button, where the page does not set them.</summary>
+    private void ApplyWizardDefaults(string role)
+    {
+        Type = role == "submit" ? "submit" : "button";
+
+        switch (role)
+        {
+            case "next":
+                Label ??= "Weiter";
+                IconEnd ??= Icon is null ? "arrow-right" : null;
+                break;
+            case "back":
+                Label ??= "Zurück";
+                Icon ??= "back";
+                break;
+            case "skip":
+                Label ??= "Überspringen";
+                break;
+            default:
+                Label ??= "Fertig";
+                Icon ??= "check";
+                break;
+        }
     }
 
     private static MsButtonKind ParseKind(string? kind) => kind?.Trim().ToLowerInvariant() switch

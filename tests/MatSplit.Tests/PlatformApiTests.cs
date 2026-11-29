@@ -8,7 +8,7 @@ namespace MatSplit.Tests;
 /// <summary>The platform contract of MatDesign docs/PLATFORM.md as MatSplit answers it: shapes, status codes, access, the rules of a definition.</summary>
 public sealed partial class PlatformApiTests(SplitFactory site) : IClassFixture<SplitFactory>
 {
-    private static readonly string[] Protected = ["/api/state", "/api/state/groups", "/api/configure"];
+    private static readonly string[] Protected = ["/api/state", "/api/state/groups", "/api/configure", "/api/connections", "/api/widgets/x"];
 
     [Fact]
     public async Task Health_answers_without_a_key()
@@ -46,7 +46,7 @@ public sealed partial class PlatformApiTests(SplitFactory site) : IClassFixture<
 
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = doc.RootElement;
-        Assert.Equal(1, root.GetProperty("contract").GetInt32());
+        Assert.Equal(MatPlatform.MatApiDefinition.ContractVersion, root.GetProperty("contract").GetInt32());
         var app = root.GetProperty("app");
         Assert.Equal("matsplit", app.GetProperty("id").GetString());
         Assert.Equal("MatSplit", app.GetProperty("name").GetString());

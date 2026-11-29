@@ -21,6 +21,9 @@ public class ErrorModel(ILogger<ErrorModel> logger) : PageModel
 
     public bool ShowRequestId => !string.IsNullOrWhiteSpace(RequestId);
 
+    /// <summary>True when somebody is signed in: then the way to the sign-in is not offered.</summary>
+    public bool IsSignedIn => User.Identity?.IsAuthenticated == true;
+
     /// <summary>Http status code that is rendered.</summary>
     public int Status { get; private set; } = StatusCodes.Status500InternalServerError;
 
@@ -72,8 +75,9 @@ public class ErrorModel(ILogger<ErrorModel> logger) : PageModel
 
         Response.StatusCode = Status;
 
-        this.SetTitle("Fehler", Headline, "warning");
-        ViewData[LayoutKeys.HideMenu] = User.Identity?.IsAuthenticated != true;
+        // A page without a menu for everybody (SHELL-11): the menu of a signed-in user would have no groups here.
+        this.SetTitle($"Fehler {Status}");
+        ViewData[LayoutKeys.HideMenu] = true;
     }
 
     private int ResolveStatus(int? code, IExceptionHandlerPathFeature? feature)

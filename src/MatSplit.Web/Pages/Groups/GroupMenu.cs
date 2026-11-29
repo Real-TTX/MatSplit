@@ -6,14 +6,13 @@ namespace MatSplit.Web.Pages.Groups;
 /// <summary>
 /// Builds the group entries of the left menu. Every group page uses this so the
 /// menu is identical everywhere: it lists the groups the user is a member of
-/// (administrators included – they do not automatically see foreign groups) and
-/// sets the admin badge per group.
+/// (administrators included – they do not automatically see foreign groups).
 /// </summary>
 public static class GroupMenu
 {
     /// <summary>
-    /// Loads the groups the user belongs to, including the per group admin flag
-    /// used for the menu badge.
+    /// Loads the groups the user belongs to, in one query. The menu shows a group by its name only; whether the user
+    /// administers it is not shown there, so it is not asked for each group on every page.
     /// </summary>
     public static async Task<IReadOnlyList<MenuGroupEntry>> BuildAsync(
         GroupService groups,
@@ -25,14 +24,6 @@ public static class GroupMenu
         ArgumentNullException.ThrowIfNull(currentUser);
 
         var all = await groups.ListGroupsForUserAsync(userId, includeAll: false, cancellationToken);
-        var entries = new List<MenuGroupEntry>(all.Count);
-
-        foreach (var group in all)
-        {
-            var isGroupAdmin = await groups.IsGroupAdminAsync(group.Id, userId, cancellationToken);
-            entries.Add(new MenuGroupEntry(group.Id, group.Name, isGroupAdmin));
-        }
-
-        return entries;
+        return all.Select(group => new MenuGroupEntry(group.Id, group.Name)).ToList();
     }
 }

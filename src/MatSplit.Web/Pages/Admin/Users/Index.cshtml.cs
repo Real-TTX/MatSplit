@@ -24,6 +24,9 @@ public sealed class IndexModel(
 
     public const string KindAnonymous = "anonymous";
 
+    /// <summary>The SQLite collation that compares without regard to case.</summary>
+    private const string NoCase = "NOCASE";
+
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
 
@@ -43,10 +46,24 @@ public sealed class IndexModel(
     /// </summary>
     public int PageNumber { get; private set; } = 1;
 
+    /// <summary>
+    /// The status filter. Nullable: its first option ("Nur aktive Konten") posts an empty value, which binds to null
+    /// instead of leaving an error of the model binder at the field.
+    /// </summary>
     [BindProperty(SupportsGet = true)]
-    public bool IncludeDeleted { get; set; }
+    public bool? IncludeDeleted { get; set; }
+
+    /// <summary>The deleted accounts are listed too.</summary>
+    public bool ShowDeleted => IncludeDeleted == true;
 
     public PagedResult<UserRow> Result { get; private set; } = PagedResult<UserRow>.Empty();
+
+    /// <summary>All accounts the list would show without search and filters ("3 von 23 Benutzer").</summary>
+    public int AllCount { get; private set; }
+
+    /// <summary>A search or a filter narrows the list: an empty result offers to reset them, not to create the first account.</summary>
+    public bool HasToolsInEffect =>
+        !string.IsNullOrWhiteSpace(Search) || Role.HasValue || !string.IsNullOrWhiteSpace(Kind) || ShowDeleted;
 
     public long CurrentUserId { get; private set; }
 
@@ -55,6 +72,9 @@ public sealed class IndexModel(
     public IReadOnlyList<SelectListItem> KindOptions { get; private set; } = [];
 
     public IReadOnlyList<SelectListItem> SortOptions { get; private set; } = [];
+
+    /// <summary>The status filter: only active accounts (the empty option) or the deleted ones too (includeDeleted=true).</summary>
+    public IReadOnlyList<SelectListItem> DeletedOptions { get; private set; } = [];
 
     public async Task OnGetAsync(CancellationToken cancellationToken)
     {
@@ -108,7 +128,7 @@ public sealed class IndexModel(
             parts.Add("sort=" + Uri.EscapeDataString(Sort));
         }
 
-        if (IncludeDeleted)
+        if (ShowDeleted)
         {
             parts.Add("includeDeleted=true");
         }
@@ -118,11 +138,12 @@ public sealed class IndexModel(
         return "/Admin/Users?" + string.Join("&", parts);
     }
 
+    /// <summary>The words for the roles, the same on every admin page and in the pickers: Administrator, Benutzer, Gast.</summary>
     public static string RoleText(UserRole role) => role switch
     {
         UserRole.Admin => "Administrator",
         UserRole.User => "Benutzer",
-        _ => "Anonym"
+        _ => "Gast"
     };
 
     private IActionResult RedirectToList() => Redirect(BuildListUrl(PageNumber));
@@ -139,7 +160,9 @@ public sealed class IndexModel(
 
         var query = db.Users.AsNoTracking().AsQueryable();
 
-        if (!IncludeDeleted)
+        var showDeleted = ShowDeleted;
+
+        if (!showDeleted)
         {
             query = query.Where(x => x.UpdateState != UpdateState.Deleted);
         }
@@ -167,19 +190,24 @@ public sealed class IndexModel(
             query = query.Where(x => !x.IsAnonymous);
         }
 
+        // Names sort without regard to case ("admin" between "Abel" and "Bert", not after "Zoe").
         query = Sort switch
         {
-            "name_desc" => query.OrderByDescending(x => x.DisplayName),
-            "email" => query.OrderBy(x => x.Email).ThenBy(x => x.DisplayName),
-            "email_desc" => query.OrderByDescending(x => x.Email).ThenBy(x => x.DisplayName),
-            "role" => query.OrderBy(x => x.Role).ThenBy(x => x.DisplayName),
-            "role_desc" => query.OrderByDescending(x => x.Role).ThenBy(x => x.DisplayName),
+            "name_desc" => query.OrderByDescending(x => EF.Functions.Collate(x.DisplayName, NoCase)),
+            "email" => query.OrderBy(x => EF.Functions.Collate(x.Email, NoCase)).ThenBy(x => EF.Functions.Collate(x.DisplayName, NoCase)),
+            "email_desc" => query.OrderByDescending(x => EF.Functions.Collate(x.Email, NoCase)).ThenBy(x => EF.Functions.Collate(x.DisplayName, NoCase)),
+            "role" => query.OrderBy(x => x.Role).ThenBy(x => EF.Functions.Collate(x.DisplayName, NoCase)),
+            "role_desc" => query.OrderByDescending(x => x.Role).ThenBy(x => EF.Functions.Collate(x.DisplayName, NoCase)),
             "created" => query.OrderBy(x => x.CreateDate),
             "created_desc" => query.OrderByDescending(x => x.CreateDate),
-            _ => query.OrderBy(x => x.DisplayName)
+            _ => query.OrderBy(x => EF.Functions.Collate(x.DisplayName, NoCase))
         };
 
         var total = await query.CountAsync(cancellationToken);
+
+        AllCount = HasToolsInEffect
+            ? await db.Users.CountAsync(x => showDeleted || x.UpdateState != UpdateState.Deleted, cancellationToken)
+            : total;
 
         // Never show an empty page behind the last one (bookmarked page numbers).
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
@@ -252,14 +280,16 @@ public sealed class IndexModel(
         [
             new SelectListItem("Administrator", nameof(UserRole.Admin), Role == UserRole.Admin),
             new SelectListItem("Benutzer", nameof(UserRole.User), Role == UserRole.User),
-            new SelectListItem("Anonym", nameof(UserRole.Anonymous), Role == UserRole.Anonymous)
+            new SelectListItem(RoleText(UserRole.Anonymous), nameof(UserRole.Anonymous), Role == UserRole.Anonymous)
         ];
 
         KindOptions =
         [
-            new SelectListItem("Lokales Konto", KindLocal, string.Equals(Kind, KindLocal, StringComparison.OrdinalIgnoreCase)),
-            new SelectListItem("Anonymer Zugang", KindAnonymous, string.Equals(Kind, KindAnonymous, StringComparison.OrdinalIgnoreCase))
+            new SelectListItem("Mit Anmeldung", KindLocal, string.Equals(Kind, KindLocal, StringComparison.OrdinalIgnoreCase)),
+            new SelectListItem("Gast ohne Anmeldung", KindAnonymous, string.Equals(Kind, KindAnonymous, StringComparison.OrdinalIgnoreCase))
         ];
+
+        DeletedOptions = [new SelectListItem("Auch gelöschte Konten", "true", ShowDeleted)];
 
         var sort = string.IsNullOrWhiteSpace(Sort) ? "name" : Sort;
 
@@ -303,6 +333,11 @@ public sealed class IndexModel(
 
         public string RoleLabel => RoleText(Role);
 
-        public string KindLabel => IsAnonymous ? "Anonym" : "Lokal";
+        public string KindLabel => IsAnonymous ? "Gast ohne Anmeldung" : "Mit Anmeldung";
+
+        /// <summary>The line under the name: the e-mail, or what kind of account it is when there is none.</summary>
+        public string ContactText => !string.IsNullOrWhiteSpace(Email)
+            ? Email!
+            : IsAnonymous ? "Gast ohne Anmeldung" : "Keine E-Mail-Adresse";
     }
 }

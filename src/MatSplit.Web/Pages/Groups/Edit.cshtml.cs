@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using MatPlatform;
 using MatSplit.Web.Data.Entities;
+using MatSplit.Web.Infrastructure;
 using MatSplit.Web.Services;
 using MatSplit.Web.Ui;
 using Microsoft.AspNetCore.Mvc;
@@ -10,17 +12,42 @@ namespace MatSplit.Web.Pages.Groups;
 
 /// <summary>
 /// Create (no id) and edit (?id=...) a group on one page, plus the soft delete
-/// handler. The invite options are only shown when link invites are switched on
-/// (progressive disclosure).
+/// handler. A new group is set up in a wizard (FORM-26: group, currency, members
+/// without an account, invite link); editing is a plain form in sections. The
+/// invite options are only shown when link invites are switched on (progressive
+/// disclosure).
 /// </summary>
 public class EditModel(
     CurrentUserService currentUser,
     GroupService groups,
+    UserService users,
     HistoryService history,
-    AppConfigService appConfig) : PageModel
+    AppConfigService appConfig,
+    MatPlatformSettings platform) : PageModel
 {
+    /// <summary>Most names the members step of the wizard takes at once.</summary>
+    public const int MaxNewMembers = 30;
+
+    /// <summary>Longest name of a member without an account (as on the member page).</summary>
+    public const int MaxMemberNameLength = 200;
+
     private static readonly string[] KnownCurrencies =
         ["EUR", "CHF", "USD", "GBP", "DKK", "SEK", "NOK", "PLN", "CZK", "HUF"];
+
+    /// <summary>German names of the currencies in the list, shown next to the code.</summary>
+    private static readonly Dictionary<string, string> CurrencyNames = new(StringComparer.Ordinal)
+    {
+        ["EUR"] = "Euro",
+        ["CHF"] = "Schweizer Franken",
+        ["USD"] = "US-Dollar",
+        ["GBP"] = "Britisches Pfund",
+        ["DKK"] = "Dänische Krone",
+        ["SEK"] = "Schwedische Krone",
+        ["NOK"] = "Norwegische Krone",
+        ["PLN"] = "Polnischer Złoty",
+        ["CZK"] = "Tschechische Krone",
+        ["HUF"] = "Ungarischer Forint"
+    };
 
     /// <summary>Group id, missing or 0 means "new group".</summary>
     [BindProperty(SupportsGet = true)]
@@ -41,6 +68,15 @@ public class EditModel(
     public string? UpdatedDisplay { get; private set; }
 
     public IReadOnlyList<SelectListItem> CurrencyOptions { get; private set; } = [];
+
+    /// <summary>Name of the person who sets the group up; the members step shows them as already in.</summary>
+    public string CurrentUserName => currentUser.DisplayName;
+
+    /// <summary>False when link invites are switched off for the whole installation.</summary>
+    public bool AllowAnonymousJoin => appConfig.Current.AllowAnonymousJoin;
+
+    /// <summary>The share page of the edited group (copy, messengers, read-only link).</summary>
+    public string ShareUrl => $"/Groups/Share?groupId={Id}";
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
@@ -129,6 +165,20 @@ public class EditModel(
             }
 
             InviteUrl = BuildInviteUrl(group);
+            CreatedDisplay = IndexModel.FormatMoment(group.CreateDate);
+            UpdatedDisplay = group.UpdateDate <= group.CreateDate ? null : IndexModel.FormatMoment(group.UpdateDate);
+        }
+
+        // The members step of the wizard: names of people without an account. Only a new group takes them.
+        var memberNames = group is null ? ParseMemberNames(Input.MemberNames) : [];
+
+        if (memberNames.Count > MaxNewMembers)
+        {
+            ModelState.AddModelError("Input.MemberNames", $"Höchstens {MaxNewMembers} Namen auf einmal – weitere fügst du danach unter Mitglieder hinzu.");
+        }
+        else if (memberNames.Any(static name => name.Length > MaxMemberNameLength))
+        {
+            ModelState.AddModelError("Input.MemberNames", $"Ein Name hat höchstens {MaxMemberNameLength} Zeichen.");
         }
 
         if (!ModelState.IsValid)
@@ -156,7 +206,13 @@ public class EditModel(
                 await ApplyInviteEnabledAsync(newGroup.Id, false, userId, cancellationToken);
             }
 
-            this.Flash($"Gruppe \"{newGroup.Name}\" wurde angelegt.");
+            var added = await AddManagedMembersAsync(newGroup.Id, memberNames, cancellationToken);
+            this.Flash(added switch
+            {
+                0 => $"Gruppe „{newGroup.Name}“ wurde angelegt.",
+                1 => $"Gruppe „{newGroup.Name}“ wurde angelegt, 1 Mitglied ist dabei.",
+                _ => $"Gruppe „{newGroup.Name}“ wurde angelegt, {added} Mitglieder sind dabei."
+            });
             return RedirectToPage("./Details", new { groupId = newGroup.Id });
         }
 
@@ -218,6 +274,50 @@ public class EditModel(
         return RedirectToPage("./Index");
     }
 
+    /// <summary>
+    /// The names of the members step, as the tags field posts them ("Anna, Ben") or as typed without the script (commas,
+    /// semicolons or one name per line): trimmed, without empty entries and without a name twice (ignoring case).
+    /// </summary>
+    public static IReadOnlyList<string> ParseMemberNames(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return [];
+        }
+
+        return [.. raw
+            .Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static name => name.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>
+    /// Adds the people of the members step as managed members (no own login, share factor 1), the way the member page
+    /// adds one by name. The person who set the group up is a member already, so their own name is skipped.
+    /// </summary>
+    private async Task<int> AddManagedMembersAsync(long groupId, IReadOnlyList<string> names, CancellationToken cancellationToken)
+    {
+        var added = 0;
+
+        foreach (var name in names)
+        {
+            if (string.Equals(name, currentUser.DisplayName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var managed = await users.CreateAnonymousUserAsync(name, cancellationToken);
+            var result = await groups.AddMemberAsync(groupId, managed.Id, 1, false, cancellationToken);
+
+            if (result.IsSuccess)
+            {
+                added++;
+            }
+        }
+
+        return added;
+    }
+
     private async Task ApplyInviteEnabledAsync(
         long groupId,
         bool enabled,
@@ -251,25 +351,29 @@ public class EditModel(
     private void SetChrome(Group? group)
     {
         var title = group is null ? "Neue Gruppe" : "Gruppe bearbeiten";
-        this.SetTitle(title, group?.Name ?? "Gemeinsame Kasse anlegen", "group");
+        this.SetTitle(title, group?.Name ?? "Gemeinsame Kasse in wenigen Schritten einrichten", "group");
 
         this.SetBreadcrumb(
             group is null
-                ? new BreadcrumbItem("Neue Gruppe")
+                ? new BreadcrumbItem("Gruppen", "/Groups")
                 : new BreadcrumbItem(group.Name, $"/Groups/Details?groupId={group.Id}"),
             new BreadcrumbItem(title));
     }
 
     private string BuildInviteUrl(Group group)
-        => $"{Request.Scheme}://{Request.Host}{Request.PathBase}/Join?token={group.InviteToken}";
+        => $"{PublicAddress.Of(Request, platform)}/Join?token={group.InviteToken}";
 
     private static List<SelectListItem> BuildCurrencyOptions(string? current)
     {
         var value = string.IsNullOrWhiteSpace(current) ? "EUR" : current.Trim().ToUpperInvariant();
         var codes = KnownCurrencies.Contains(value) ? KnownCurrencies : [.. KnownCurrencies, value];
 
-        return [.. codes.Select(code => new SelectListItem(code, code, code == value))];
+        return [.. codes.Select(code => new SelectListItem(CurrencyText(code), code, code == value))];
     }
+
+    /// <summary>"EUR – Euro"; a code the list does not know stays the code.</summary>
+    private static string CurrencyText(string code)
+        => CurrencyNames.TryGetValue(code, out var name) ? $"{code} – {name}" : code;
 
     /// <summary>Form model of the group editor.</summary>
     public sealed class InputModel
@@ -295,5 +399,13 @@ public class EditModel(
 
         [Display(Name = "Einladungslink beim Speichern neu erzeugen")]
         public bool RegenerateInvite { get; set; }
+
+        /// <summary>
+        /// New group only: names of members without an account, joined by commas (the tags field of the wizard).
+        /// Each becomes a managed member, as on the member page.
+        /// </summary>
+        [StringLength(8000, ErrorMessage = "Das sind zu viele Namen auf einmal.")]
+        [Display(Name = "Namen")]
+        public string? MemberNames { get; set; }
     }
 }

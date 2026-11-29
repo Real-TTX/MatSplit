@@ -15,14 +15,23 @@
     // The account decides the theme: data-theme is written on every page of a signed-in user, "system" included (the CSS
     // treats it like no attribute and follows the OS), so the page does not flash in another theme and what the browser saved
     // (matui.boot.js) never overrides the account. Without an account matui.boot.js applies the choice of the browser.
+    var isAuthenticated = User?.Identity?.IsAuthenticated == true;
     var themePreference = (User?.FindFirst(MatSplitClaims.ThemeClaim)?.Value ?? "System").ToLowerInvariant();
-    var themeAttribute = User?.Identity?.IsAuthenticated == true && themePreference is "dark" or "light" or "system"
+    var themeAttribute = isAuthenticated && themePreference is "dark" or "light" or "system"
         ? $" data-theme=\"{themePreference}\""
         : string.Empty;
 
-    // The admin area holds wide data tables, so it gets a roomier content column than the app default.
-    var wideContent = (ViewContext.HttpContext.Request.Path.Value ?? "/")
-        .StartsWith("/Admin", StringComparison.OrdinalIgnoreCase);
+    // The user at the foot of the menu and the head of its popup (SHELL-05).
+    var displayName = ViewData.ReadString(LayoutKeys.CurrentUserName) ?? User?.Identity?.Name ?? "Gast";
+    var isAdmin = ViewData.ReadFlag(LayoutKeys.IsAdmin) || User?.IsInRole(nameof(UserRole.Admin)) == true;
+    var role = isAdmin ? "Administrator" : User?.IsInRole(nameof(UserRole.Anonymous)) == true ? "Gast" : "Benutzer";
+
+    // The admin area holds wide data tables, so it gets a roomier content column than the app default; the account is a
+    // settings page of forms and reads best in the narrow column (SHELL-10).
+    var requestPath = ViewContext.HttpContext.Request.Path.Value ?? "/";
+    var wideContent = requestPath.StartsWith("/Admin", StringComparison.OrdinalIgnoreCase);
+    var narrowContent = requestPath.StartsWith("/Account", StringComparison.OrdinalIgnoreCase);
+    var pageClass = wideContent ? "mat-page mat-page--wide" : narrowContent ? "mat-page mat-page--narrow" : "mat-page";
 }
 <!DOCTYPE html>
 <html lang="de" data-app="matsplit"@Html.Raw(themeAttribute) @MsUi.ToolkitTexts>
@@ -48,9 +57,11 @@
 
     @if (hideMenu)
     {
-        @* Sign-in, invitation and error pages without a menu (SHELL-11): the brand, then the page in a centred column. *@
-        <main class="mat-auth ms-auth @(isPublic ? "ms-auth--public" : string.Empty)" id="main">
-            <div class="ms-auth__column">
+        @* Sign-in, invitation, sign-out and error pages without a menu (SHELL-11): one centred card on the plain page, the
+           logo and the title inside it, then the page. The read-only link (PublicPage) is a wide column without a frame: its
+           page brings its own cards. The page pins itself to the screen and scrolls on its own, like the shell (app.css). *@
+        <main class="mat-auth ms-auth" id="main">
+            <div class="@(isPublic ? "ms-auth__public" : "mat-auth__card")">
                 <div class="mat-auth__brand">
                     <span class="mat-logo mat-logo--lg" role="img" aria-label="@appName"><svg class="mat-icon" aria-hidden="true" focusable="false"><use href="#ms-i-logo"></use></svg></span>
                     <h1>@(string.IsNullOrWhiteSpace(pageTitle) ? appName : pageTitle)</h1>
@@ -77,12 +88,15 @@
     else
     {
         <div class="mat-app">
-            <partial name="_Menu" />
+            @* The menu (SHELL-01 .. SHELL-07, SHELL-19): the items are in the partial, the frame is here. *@
+            <aside class="mat-nav" id="mat-nav">
+                <partial name="_Menu" />
+            </aside>
 
             <div class="mat-main">
                 <partial name="_Header" />
 
-                <main class="mat-page @(wideContent ? "mat-page--wide" : string.Empty)" id="main">
+                <main class="@pageClass" id="main">
                     <div class="mat-page__head">
                         <div class="mat-page__title">
                             <h1>@(string.IsNullOrWhiteSpace(pageTitle) ? appName : pageTitle)</h1>
@@ -110,19 +124,26 @@
             </div>
         </div>
 
-        <partial name="_UserMenu" />
+        @* The popup of the user at the foot of the menu (SHELL-05): the account first, Sign out last. Like every popup it is
+           written at the end of the page, outside of the shell. *@
+        @if (isAuthenticated)
+        {
+            <div class="mat-menu" id="user-menu" role="menu" aria-label="@displayName" hidden>
+                <div class="mat-menu__head">
+                    <span class="mat-avatar" aria-hidden="true">@MsAvatar.Initials(displayName)</span>
+                    <div><strong>@displayName</strong><small>@role</small></div>
+                </div>
+                <a class="mat-menu__item" role="menuitem" href="/Account/Profile"><ms-icon name="user"></ms-icon><span>Konto</span></a>
+                <div class="mat-menu__sep" role="separator"></div>
+                <a class="mat-menu__item" role="menuitem" href="/Account/Logout"><ms-icon name="logout"></ms-icon><span>Abmelden</span></a>
+            </div>
+        }
+        <partial name="_MenuSwitchPopup" />
         <partial name="_HeaderMenu" />
     }
 
     <script src="~/matui/matui.js" asp-append-version="true"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
-    <script>
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', function () {
-                navigator.serviceWorker.register('/sw.js').catch(function () { });
-            });
-        }
-    </script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -51,6 +51,26 @@ public sealed class MsToolbarTagHelper : MsTagHelperBase
     /// <summary>Kept for the pages that name it.</summary>
     public bool HideSubmit { get; set; }
 
+    /// <summary>
+    /// What the list shows, as free text at the right of the bar (<c>mat-toolbar__info</c>, LIST-12), for example "3 von 12".
+    /// Wins over <see cref="Count"/>.
+    /// </summary>
+    public string? Info { get; set; }
+
+    /// <summary>The number of entries the list shows (all pages); written as "12 Gruppen" with <see cref="CountLabel"/>.</summary>
+    public int? Count { get; set; }
+
+    /// <summary>With <see cref="Count"/>: the number of entries without the tools in effect; written as "3 von 12 Gruppen".</summary>
+    public int? Total { get; set; }
+
+    /// <summary>The plural of what is counted ("Gruppen"), "Einträge" by default.</summary>
+    [HtmlAttributeName("count-label")]
+    public string CountLabel { get; set; } = "Einträge";
+
+    /// <summary>The singular of what is counted ("Gruppe"), "Eintrag" by default.</summary>
+    [HtmlAttributeName("count-label-one")]
+    public string CountLabelOne { get; set; } = "Eintrag";
+
     public override async Task ProcessAsync(TagHelperContext context, TagHelperOutput output)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -114,6 +134,18 @@ public sealed class MsToolbarTagHelper : MsTagHelperBase
         var spacer = new TagBuilder("span");
         spacer.AddCssClass("mat-toolbar__spacer");
         bar.InnerHtml.AppendHtml(spacer);
+
+        var info = InfoText();
+
+        if (info is not null)
+        {
+            var infoSpan = new TagBuilder("span");
+            infoSpan.AddCssClass("mat-toolbar__info");
+            infoSpan.Attributes["id"] = id + "-info";
+            infoSpan.Attributes["aria-live"] = "polite";
+            infoSpan.InnerHtml.Append(info);
+            bar.InnerHtml.AppendHtml(infoSpan);
+        }
 
         var end = new TagBuilder("div");
         end.AddCssClass("mat-toolbar__end");
@@ -190,6 +222,29 @@ public sealed class MsToolbarTagHelper : MsTagHelperBase
 
         output.TagName = null;
         output.Content.SetHtmlContent(root);
+    }
+
+    /// <summary>The text of the count at the right of the bar: <see cref="Info"/>, or "3 von 12 Gruppen" / "12 Gruppen" / "1 Gruppe".</summary>
+    private string? InfoText()
+    {
+        if (!string.IsNullOrWhiteSpace(Info))
+        {
+            return Info!.Trim();
+        }
+
+        if (!Count.HasValue)
+        {
+            return null;
+        }
+
+        var count = Count.Value;
+
+        if (Total.HasValue && Total.Value != count)
+        {
+            return MsHtml.FormatCount(count) + " von " + MsHtml.FormatCount(Total.Value) + " " + (Total.Value == 1 ? CountLabelOne : CountLabel);
+        }
+
+        return MsHtml.FormatCount(count) + " " + (count == 1 ? CountLabelOne : CountLabel);
     }
 
     private static TagBuilder Hidden(string name, string value)

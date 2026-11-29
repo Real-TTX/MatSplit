@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Encodings.Web;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Html;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Razor.TagHelpers;
@@ -11,7 +12,7 @@ namespace MatSplit.Web.Ui;
 /// built NumberFormatInfo so the output stays German even when the process runs
 /// with invariant globalization.
 /// </summary>
-internal static class MsHtml
+internal static partial class MsHtml
 {
     private static readonly NumberFormatInfo MoneyFormat = new()
     {
@@ -99,16 +100,17 @@ internal static class MsHtml
         ["dots"] = "more-horizontal"
     };
 
-    /// <summary>Icons that exist in the toolkit sprite under their own name.</summary>
-    private static readonly HashSet<string> ToolkitNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "home", "users", "user", "plus", "edit", "trash", "save", "back", "search", "filter", "sort", "menu",
-        "sun", "moon", "monitor", "logout", "link", "settings", "info", "check", "chevron-down", "chevron-up",
-        "chevron-left", "chevron-right", "copy", "calendar", "download", "upload", "activity", "x", "x-circle",
-        "check-circle", "alert", "clock", "dollar", "file-text", "shield", "arrow-right", "box", "bar-chart",
-        "user-circle", "more-horizontal", "eye", "eye-off", "lock", "key", "image", "refresh", "smartphone",
-        "globe", "help-circle", "star", "list", "bell", "tag", "mail", "sliders"
-    };
+    /// <summary>Name of the embedded copy of <c>wwwroot/matui/matui-icons.svg</c> (see MatSplit.Web.csproj).</summary>
+    internal const string SpriteResource = "MatSplit.Web.Ui.matui-icons.svg";
+
+    private static readonly Lazy<IReadOnlySet<string>> Toolkit = new(ReadToolkitNames);
+
+    /// <summary>
+    /// The icons of the toolkit sprite under their own name: every <c>&lt;symbol id="mat-i-name"&gt;</c> of
+    /// <c>matui-icons.svg</c>, read once. The sprite is the one list of what exists, so an icon that comes with a new
+    /// MatUi version works without a change here.
+    /// </summary>
+    public static IReadOnlySet<string> ToolkitNames => Toolkit.Value;
 
     /// <summary>The id of the symbol an icon name refers to: the toolkit sprite first, the app sprite for what only MatSplit needs.</summary>
     public static string IconId(string name)
@@ -121,6 +123,97 @@ internal static class MsHtml
         }
 
         return ToolkitNames.Contains(key) ? "mat-i-" + key : "ms-i-" + key;
+    }
+
+    private static IReadOnlySet<string> ReadToolkitNames()
+    {
+        using var stream = typeof(MsHtml).Assembly.GetManifestResourceStream(SpriteResource)
+            ?? throw new InvalidOperationException($"The toolkit sprite is not embedded as {SpriteResource} (MatSplit.Web.csproj).");
+        using var reader = new StreamReader(stream);
+
+        return SymbolRegex().Matches(reader.ReadToEnd())
+            .Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    [GeneratedRegex(@"<symbol\s+id=""mat-i-([a-z0-9-]+)""")]
+    private static partial Regex SymbolRegex();
+
+    /// <summary>
+    /// The tones of a status pill (<c>mat-pill--*</c>, TABLE-03). The words of the alert and the stat tones are taken
+    /// too (success, warning, danger). An empty tone is the neutral pill; any other word is a mistake of the page.
+    /// </summary>
+    public static string? PillTone(string? tone, string control) => tone?.Trim().ToLowerInvariant() switch
+    {
+        null or "" or "default" or "neutral" => null,
+        "ok" or "success" => "ok",
+        "warn" or "warning" => "warn",
+        "error" or "danger" => "error",
+        "info" => "info",
+        "accent" => "accent",
+        "plain" => "plain",
+        "busy" => "busy",
+        var other => throw new InvalidOperationException(
+            $"{control}: tone=\"{other}\" is not a tone of a MatUi pill (ok, warn, error, info, accent, plain, busy).")
+    };
+
+    /// <summary>A status pill (<c>span.mat-pill.mat-pill--tone</c>): a state in words, never a button (TABLE-03, COLOR-04).</summary>
+    public static TagBuilder Pill(string text, string? tone, string? icon = null, string control = "ms-pill")
+    {
+        var pill = new TagBuilder("span");
+        var resolved = PillTone(tone, control);
+        var hasIcon = !string.IsNullOrWhiteSpace(icon);
+
+        // An icon takes the place of the dot: mat-pill--plain drops the dot and keeps the colours of the tone.
+        pill.AddCssClass(Classes(
+            "mat-pill",
+            resolved is null ? null : "mat-pill--" + resolved,
+            hasIcon && resolved is not "plain" ? "mat-pill--plain" : null));
+
+        if (hasIcon)
+        {
+            pill.InnerHtml.AppendHtml(Icon(icon));
+        }
+
+        pill.InnerHtml.Append(text);
+        return pill;
+    }
+
+    /// <summary>Formats cents like <see cref="FormatMoney"/>; with <paramref name="showSign"/> a credit gets a plus (a balance).</summary>
+    public static string FormatMoney(long cents, string? currency, bool showSign)
+    {
+        var text = FormatMoney(cents, currency);
+        return showSign && cents > 0 ? "+" + text : text;
+    }
+
+    /// <summary>A whole number in German (1.234), used for counts that are shown.</summary>
+    public static string FormatCount(long value) => value.ToString("N0", MoneyFormat);
+
+    /// <summary>A count after a caption (<c>mat-badge mat-badge--soft</c>), as in a tab "Mitglieder 5".</summary>
+    public static TagBuilder SoftBadge(long count)
+    {
+        var badge = new TagBuilder("span");
+        badge.AddCssClass("mat-badge mat-badge--soft");
+        badge.InnerHtml.Append(FormatCount(count));
+        return badge;
+    }
+
+    /// <summary>
+    /// The caption of a tab or a segment: the label (or the child content) as plain text, or in a <c>span</c> when an icon
+    /// or a badge stands beside it (the toolkit's own markup).
+    /// </summary>
+    public static IHtmlContent Caption(string? label, TagHelperContent children, bool wrap)
+    {
+        IHtmlContent text = !string.IsNullOrWhiteSpace(label) ? new HtmlContentBuilder().Append(label!) : children;
+
+        if (!wrap)
+        {
+            return text;
+        }
+
+        var span = new TagBuilder("span");
+        span.InnerHtml.AppendHtml(text);
+        return span;
     }
 
     /// <summary>Builds an inline svg icon that references the sprite symbol; the toolkit sizes it (<c>mat-icon</c>).</summary>

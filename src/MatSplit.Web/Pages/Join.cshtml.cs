@@ -29,6 +29,9 @@ public class JoinModel(
     /// <summary>The invited group, null when the link is not usable.</summary>
     public Group? Group { get; private set; }
 
+    /// <summary>The names of the members of the invited group, by name (who is in it already).</summary>
+    public IReadOnlyList<string> MemberNames { get; private set; } = [];
+
     public bool IsSignedIn { get; private set; }
 
     public string SignedInName { get; private set; } = "Gast";
@@ -59,7 +62,7 @@ public class JoinModel(
         // Already a member: straight into the group instead of a second identity.
         if (IsSignedIn && await currentUser.IsMemberAsync(Group.Id, cancellationToken))
         {
-            this.Flash($"Du bist bereits Mitglied von \"{Group.Name}\".");
+            this.Flash($"Du bist bereits Mitglied von „{Group.Name}“.");
             return Redirect($"/Groups/Details?groupId={Group.Id}");
         }
 
@@ -97,7 +100,7 @@ public class JoinModel(
             join.User.Id,
             join.Group.Id);
 
-        this.Flash($"Willkommen in \"{join.Group.Name}\", {join.User.DisplayName}!");
+        this.Flash($"Willkommen in „{join.Group.Name}“, {join.User.DisplayName}!");
         return Redirect($"/Groups/Details?groupId={join.Group.Id}");
     }
 
@@ -131,8 +134,8 @@ public class JoinModel(
         var join = result.Value;
 
         this.Flash(join.CreatedNewMembership
-            ? $"Du bist der Gruppe \"{join.Group.Name}\" beigetreten."
-            : $"Du bist bereits Mitglied von \"{join.Group.Name}\".");
+            ? $"Du bist der Gruppe „{join.Group.Name}“ beigetreten."
+            : $"Du bist bereits Mitglied von „{join.Group.Name}“.");
 
         return Redirect($"/Groups/Details?groupId={join.Group.Id}");
     }
@@ -165,11 +168,15 @@ public class JoinModel(
             {
                 ErrorText = "Der Einladungslink ist ung\u00fcltig oder wurde deaktiviert.";
             }
+            else
+            {
+                var members = await groups.ListMembersAsync(Group.Id, cancellationToken);
+                MemberNames = [.. members.Select(member => member.User?.DisplayName ?? "Mitglied")];
+            }
         }
 
-        // The centred hero on the page itself carries the big "Gruppe beitreten"
-        // heading, so the top bar shows the group as context instead of echoing it.
-        this.SetTitle(Group?.Name ?? "Gruppe beitreten", Group is null ? null : "Einladung", "link");
+        // The card of the page without a menu carries the group as its heading; the page says what to do.
+        this.SetTitle(Group?.Name ?? "Gruppe beitreten", Group is null ? null : "Du bist eingeladen");
         ViewData[LayoutKeys.HideMenu] = true;
     }
 }

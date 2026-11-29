@@ -65,6 +65,15 @@
   border-radius: var(--mat-table-radius, var(--mat-radius-lg));
   box-shadow: var(--mat-shadow-1);
 }
+/* A table that fills a card (straight under the card, or alone in the body of a flush card): the card is its frame, so the table drops its own -
+   two 1 px edges side by side read as a thick, doubled line. Its last row keeps inside the card's round corners. */
+.mat-card > .mat-table-wrap,
+.mat-card--flush > .mat-card__body > .mat-table-wrap:only-child { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.mat-card > .mat-table-wrap:last-child,
+.mat-card--flush > .mat-card__body:last-child > .mat-table-wrap:only-child {
+  border-bottom-left-radius: calc(var(--mat-card-radius, var(--mat-radius-lg)) - 1px);
+  border-bottom-right-radius: calc(var(--mat-card-radius, var(--mat-radius-lg)) - 1px);
+}
 /* The empty state takes the place of the table or the gallery in a list: the same frame, so a list without rows keeps its shape and the way to fill it
    stands where the rows will be (LIST-11). Outside a list mat-empty--framed gives it the frame; in a card it needs none (the card is the frame). */
 .mat-list > .mat-empty,
@@ -91,6 +100,11 @@
   white-space: nowrap;
 }
 .mat-table td { padding: var(--mat-table-pad-y, var(--mat-space-3)) var(--mat-table-pad-x, var(--mat-space-4)); border-top: 1px solid var(--mat-border); vertical-align: middle; }
+/* Density compact with a mouse (data-density="compact", the tokens are in matui.tokens.css): tighter cells. :where() keeps the weight of the rule
+   above, so a table variant (mat-table--compact) still wins and an app's --mat-table-pad-* still applies. */
+@media (pointer: fine) {
+  :where(:root[data-density="compact"]) .mat-table :is(caption, th, td) { padding: var(--mat-table-pad-y, 9px) var(--mat-table-pad-x, 14px); }
+}
 .mat-table tbody tr:hover { background: var(--mat-surface-2); }
 .mat-table tbody tr.is-selected { background: var(--mat-accent-soft-strong); }
 .mat-table th.mat-num { text-align: right; }

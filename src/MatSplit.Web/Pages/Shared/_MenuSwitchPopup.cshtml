@@ -1,0 +1,20 @@
+@{
+    // The popup of the menu switcher (SHELL-15): one entry per menu, the current one checked; choosing one swaps the panels of
+    // _Menu (data-nav-scope names the menu that holds them), nothing is loaded. Only an administrator has two menus. Like
+    // every popup it is written at the end of the page, outside of the shell.
+    var isAdmin = ViewData.ReadFlag(LayoutKeys.IsAdmin) || User.IsInRole(nameof(UserRole.Admin));
+    var adminArea = MenuSets.IsAdminArea(ViewContext.HttpContext.Request.Path.Value);
+}
+@if (isAdmin)
+{
+    <div class="mat-menu" id="@MenuSets.PopupId" role="menu" aria-label="Men&#252;s" data-nav-scope="mat-nav" hidden>
+        <button type="button" class="mat-menu__item" role="menuitemradio" aria-checked="@(adminArea ? "false" : "true")"
+                data-nav-set="@MenuSets.Work" data-nav-title="@MenuSets.WorkTitle">
+            <ms-icon name="@MenuSets.WorkIcon"></ms-icon><span>@MenuSets.WorkTitle</span><ms-icon name="check" class="mat-menu__check"></ms-icon>
+        </button>
+        <button type="button" class="mat-menu__item" role="menuitemradio" aria-checked="@(adminArea ? "true" : "false")"
+                data-nav-set="@MenuSets.Admin" data-nav-title="@MenuSets.AdminTitle">
+            <ms-icon name="@MenuSets.AdminIcon"></ms-icon><span>@MenuSets.AdminTitle</span><ms-icon name="check" class="mat-menu__check"></ms-icon>
+        </button>
+    </div>
+}

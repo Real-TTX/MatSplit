@@ -31,6 +31,10 @@ services:
       # MATIDENTITY_CLIENT_ID: matsplit
       # MATIDENTITY_CLIENT_SECRET: change-me
       # MATIDENTITY_INTERNAL_URL: http://matidentity:2300  # only when MatSplit reaches MatIdentity at another address
+      # Set by MatOS when it installs MatSplit (README "MatOS (Mattiverse)"); not needed without MatOS:
+      # MAT_FRAME_ANCESTORS: https://matos.example.com  # origins that may show MatSplit in a frame (the MatOS window)
+      # MAT_PUBLIC_URL: https://split.example.com       # the public address: invite and read-only links start with it
+      # MAT_INTERNAL_URL: http://matsplit:8080          # where the other apps reach MatSplit on the Docker network
     volumes:
       # /data/db, /data/config, /data/receipts, /data/keys, /data/logs
       - matsplit-data:/data

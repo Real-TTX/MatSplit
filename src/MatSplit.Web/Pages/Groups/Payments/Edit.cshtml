@@ -1,34 +1,48 @@
 @page
 @model MatSplit.Web.Pages.Groups.Payments.EditModel
+@*
+    A payment between two members: who gave (Von) the money to whom (An), with an arrow between them that says the direction,
+    then the amount as the large field on its own row (a large field beside a normal one would not line up), then date and
+    note, two fields of one height. The h1 of the page names it ("Neue Zahlung"), so the card has no title of its own.
+    The names of the fields are what the model binder and js/offline-sync.js read (Input.*). The amount has no placeholder:
+    site.js keeps money fields in the invariant form (219.00), a German "0,00" would hint at another format.
+*@
 
-
-<ms-card id="payment-card" title="@(Model.IsExisting ? "Zahlung bearbeiten" : "Neue Zahlung")"
-         subtitle="Wer hat wem Geld gegeben?" icon="paypal">
-    <ms-form id="payment-form" columns="2">
+<ms-card id="payment-card">
+    <ms-form id="payment-form">
         <ms-field id="pf-id" name="Input.Id" type="hidden" value="@Model.Input.Id.ToString()"></ms-field>
 
-        <ms-field id="pf-from" for="Input.FromUserId" type="select"
-                  items="Model.MemberOptions" option-label="Bitte wählen"></ms-field>
-        <ms-field id="pf-to" for="Input.ToUserId" type="select"
-                  items="Model.MemberOptions" option-label="Bitte wählen"></ms-field>
+        <div class="ms-transfer" role="group" aria-label="Von wem an wen">
+            <ms-field id="pf-from" for="Input.FromUserId" type="select"
+                      items="Model.MemberOptions" option-label="Bitte wählen"></ms-field>
+            <span class="ms-transfer__arrow" aria-hidden="true">
+                <ms-icon name="arrow-right" class="mat-d-none mat-d-sm-inline-block"></ms-icon>
+                <ms-icon name="arrow-down" class="mat-d-sm-none"></ms-icon>
+            </span>
+            <ms-field id="pf-to" for="Input.ToUserId" type="select"
+                      items="Model.MemberOptions" option-label="Bitte wählen"></ms-field>
+        </div>
 
-        <ms-field id="pf-amount" for="Input.Amount" type="money" currency="@Model.Currency"
-                  hint="z. B. 12,50"></ms-field>
-        <ms-field id="pf-date" for="Input.PaymentDate" type="date"></ms-field>
+        <div class="mat-form__grid">
+            <ms-field id="pf-amount" for="Input.Amount" type="money" currency="@Model.Currency" size="lg"
+                      class="ms-amount" full-width="true"></ms-field>
 
-        <ms-field id="pf-note" for="Input.Note" type="textarea" rows="2" full-width="true"
-                  hint="Optional, z. B. „Bar am Flughafen“"></ms-field>
+            <ms-field id="pf-date" for="Input.PaymentDate" type="date"></ms-field>
+            <ms-field id="pf-note" for="Input.Note" placeholder="z. B. Bar am Flughafen" hint="Optional."></ms-field>
+        </div>
 
+        @* As on the expense form: save, back and delete do not fit in one line of 390 px, so with Delete the way back on a
+           phone is the breadcrumb. *@
         <ms-button-row id="pf-buttons">
             <ms-button id="pf-save" kind="primary" icon="save" label="Speichern"></ms-button>
             <ms-button id="pf-back" kind="secondary" icon="back" label="Zurück"
+                       class="@(Model.IsExisting && Model.CanDelete ? "mat-d-none mat-d-sm-inline-flex" : null)"
                        type="button" href="@Model.ListUrl"></ms-button>
             @if (Model.IsExisting && Model.CanDelete)
             {
                 <ms-button id="pf-delete" kind="danger" icon="trash" label="Löschen"
-                           handler="Delete" confirm="Zahlung wirklich löschen?"></ms-button>
+                           handler="Delete" confirm="@Model.DeleteQuestion"></ms-button>
             }
         </ms-button-row>
     </ms-form>
 </ms-card>
-

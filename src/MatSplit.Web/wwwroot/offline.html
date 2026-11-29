@@ -19,8 +19,9 @@
     <link rel="stylesheet" href="/css/app.css" />
 </head>
 <body>
+    <!-- The page the service worker shows when a page cannot be loaded: the same card as the sign-in (a page without a menu). -->
     <main class="mat-auth ms-auth" id="main">
-        <div class="ms-auth__column">
+        <div class="mat-auth__card">
             <div class="mat-auth__brand">
                 <span class="mat-logo mat-logo--lg" role="img" aria-label="MatSplit">
                     <svg class="mat-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -29,108 +30,31 @@
                     </svg>
                 </span>
                 <h1>Keine Verbindung</h1>
-                <p class="mat-muted">MatSplit ist gerade nicht erreichbar.</p>
+                <p class="mat-muted" id="off-status" role="status" aria-live="polite">MatSplit ist gerade nicht erreichbar.</p>
             </div>
 
-            <section class="mat-card">
-                <div class="mat-card__body mat-stack">
-                    <p>
-                        Die App bleibt trotzdem benutzbar &#8211; bereits geladene Belege kommen aus dem Cache.
-                    </p>
-                    <ul class="ms-offline-list">
-                        <li><span class="mat-pill mat-pill--ok">Geht</span><span>Neue Ausgaben und Zahlungen erfassen, sie werden zwischengespeichert.</span></li>
-                        <li><span class="mat-pill mat-pill--ok">Geht</span><span>Sobald du wieder online bist, wird alles automatisch synchronisiert.</span></li>
-                        <li><span class="mat-pill mat-pill--error">Geht nicht</span><span>Kontostand, Historie und Belegfotos brauchen eine Verbindung.</span></li>
-                    </ul>
-                    <div class="mat-alert mat-alert--info" id="off-queue" role="status" hidden>
-                        <div class="mat-alert__body" id="off-queue-text"></div>
-                    </div>
-                    <div class="mat-btn-row mat-btn-row--plain">
-                        <button class="mat-btn mat-btn--primary" type="button" id="off-retry">Erneut versuchen</button>
-                        <a class="mat-btn mat-btn--secondary" href="/">Zur Startseite</a>
-                    </div>
-                    <p class="mat-muted" id="off-status" role="status" aria-live="polite">Verbindung wird beobachtet &#8230;</p>
-                </div>
-            </section>
+            <p class="mat-m-0">Die App bleibt trotzdem benutzbar &#8211; bereits geladene Belege kommen aus dem Cache.</p>
+            <ul class="ms-offline-list">
+                <li><span class="mat-pill mat-pill--ok">Geht</span><span>Neue Ausgaben und Zahlungen erfassen, sie werden zwischengespeichert.</span></li>
+                <li><span class="mat-pill mat-pill--ok">Geht</span><span>Sobald du wieder online bist, wird alles automatisch synchronisiert.</span></li>
+                <li><span class="mat-pill mat-pill--error">Geht nicht</span><span>Kontostand, Historie und Belegfotos brauchen eine Verbindung.</span></li>
+            </ul>
+
+            <div class="mat-alert mat-alert--info" id="off-queue" role="status" hidden>
+                <div class="mat-alert__body" id="off-queue-text"></div>
+            </div>
+
+            <div class="mat-btn-row mat-btn-row--plain">
+                <button class="mat-btn mat-btn--primary mat-btn--block" type="button" id="off-retry">Erneut versuchen</button>
+                <a class="mat-btn mat-btn--secondary mat-btn--block" href="/">Zur Startseite</a>
+            </div>
         </div>
+        <footer class="mat-footer mat-footer--center mat-footer--plain">
+            <p class="mat-footer__text">MatSplit &#183; Selfhosted mit &#9788; Sommerlaune</p>
+        </footer>
     </main>
 
     <script src="/js/offline-sync.js" defer></script>
-    <script>
-        (function () {
-            'use strict';
-
-            var status = document.getElementById('off-status');
-            var queue = document.getElementById('off-queue');
-            var queueText = document.getElementById('off-queue-text');
-            var retry = document.getElementById('off-retry');
-
-            function showStatus(text) {
-                if (status) {
-                    status.textContent = text;
-                }
-            }
-
-            function renderQueue() {
-                if (!queue || !window.MatSplitOffline) {
-                    return;
-                }
-
-                window.MatSplitOffline.list().then(function (items) {
-                    if (!items || items.length === 0) {
-                        queue.hidden = true;
-                        return;
-                    }
-
-                    var failed = items.filter(function (item) { return item.status === 'error'; }).length;
-                    var text = items.length === 1
-                        ? '1 Eintrag wartet auf die Synchronisierung.'
-                        : items.length + ' Einträge warten auf die Synchronisierung.';
-
-                    if (failed > 0) {
-                        text += ' ' + failed + ' davon wurde(n) vom Server abgelehnt.';
-                    }
-
-                    queueText.textContent = text;
-                    queue.hidden = false;
-                }).catch(function () {
-                    queue.hidden = true;
-                });
-            }
-
-            function attempt() {
-                showStatus('Verbindung wird geprüft …');
-                window.fetch('/health', { cache: 'no-store', credentials: 'same-origin' })
-                    .then(function (response) {
-                        if (!response.ok) {
-                            throw new Error('offline');
-                        }
-                        showStatus('Verbindung steht – Seite wird neu geladen …');
-                        window.location.reload();
-                    })
-                    .catch(function () {
-                        showStatus('Noch keine Verbindung. Versuche es später erneut.');
-                    });
-            }
-
-            if (retry) {
-                retry.addEventListener('click', attempt);
-            }
-
-            window.addEventListener('online', function () {
-                showStatus('Verbindung erkannt – Seite wird neu geladen …');
-                window.setTimeout(function () { window.location.reload(); }, 600);
-            });
-
-            window.addEventListener('offline', function () {
-                showStatus('Offline.');
-            });
-
-            window.setTimeout(renderQueue, 400);
-            showStatus(navigator.onLine === false
-                ? 'Das Gerät ist offline.'
-                : 'Das Gerät ist online, der Server antwortet aber nicht.');
-        })();
-    </script>
+    <script src="/js/offline-page.js" defer></script>
 </body>
 </html>

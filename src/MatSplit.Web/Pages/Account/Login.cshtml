@@ -1,100 +1,97 @@
 @page
 @model MatSplit.Web.Pages.Account.LoginModel
+@{
+    // One card (the layout of the pages without a menu): what happened first, then the way in through MatIdentity, "oder",
+    // the local form, the hint of the development seed and the hint for an invitation. One primary button: MatIdentity when
+    // it is offered, otherwise the local sign-in.
+    var linking = Model.PendingLink is not null;
+    var offerIdentity = Model.IdentityEnabled && !linking;
+}
 
-<div class="mat-stack">
-    @if (Model.SsoError)
+@if (Model.SsoError)
+{
+    <ms-alert id="login-sso-error" tone="error" title="Anmeldung über MatIdentity fehlgeschlagen">
+        MatIdentity hat die Anmeldung nicht bestätigt oder ist gerade nicht erreichbar. Versuche es erneut oder melde
+        dich hier mit deinem lokalen Konto an.
+    </ms-alert>
+}
+
+@if (linking)
+{
+    <ms-alert id="login-link" tone="info" icon="link" title="Konto mit MatIdentity verbinden">
+        Hier gibt es schon ein Konto mit der Adresse <strong>@(Model.PendingLink!.Email ?? Model.PendingLink.PreferredUserName)</strong>.
+        Melde dich einmal mit seinem Passwort an, um es mit MatIdentity zu verbinden; danach geht die Anmeldung über
+        MatIdentity direkt in dieses Konto. Ist das nicht dein Konto, brich ab: es wird nichts verbunden.
+    </ms-alert>
+}
+else if (Model.LinkExpired)
+{
+    <ms-alert id="login-link-expired" tone="info" title="Verbindung mit MatIdentity abgelaufen">
+        Die Anfrage, ein Konto mit MatIdentity zu verbinden, gilt nur zehn Minuten. Melde dich erneut über MatIdentity
+        an, um es noch einmal zu versuchen.
+    </ms-alert>
+}
+
+@if (offerIdentity)
+{
+    @if (Model.SignedOut)
     {
-        <ms-alert id="login-sso-error" tone="danger" title="Anmeldung &#252;ber MatIdentity fehlgeschlagen">
-            MatIdentity hat die Anmeldung nicht best&#228;tigt oder ist gerade nicht erreichbar. Versuche es
-            erneut oder melde dich hier mit deinem lokalen Konto an.
-        </ms-alert>
+        <ms-alert id="login-signed-out" tone="success" text="Du bist abgemeldet – hier und bei MatIdentity."></ms-alert>
     }
 
-    @if (Model.PendingLink is not null)
-    {
-        <ms-card id="login-link" title="Konto mit MatIdentity verbinden" icon="link">
-            <div class="mat-stack">
-                <p>
-                    Hier gibt es schon ein Konto mit der Adresse <strong>@(Model.PendingLink.Email ?? Model.PendingLink.PreferredUserName)</strong>.
-                    Melde dich einmal mit seinem Passwort an, um es mit MatIdentity zu verbinden; danach geht die Anmeldung
-                    &#252;ber MatIdentity direkt in dieses Konto.
-                </p>
-                <p class="mat-muted">
-                    Ist das nicht dein Konto, brich ab: es wird nichts verbunden. Melde dich nicht mit einem anderen Konto an,
-                    um dieses zu verbinden: das geht nur mit dem Passwort genau dieses Kontos.
-                </p>
-                <ms-form id="link-cancel-form" handler="CancelLink" validation-summary="none">
-                    <ms-field id="lc-return" name="ReturnUrl" type="hidden" value="@Model.ReturnUrl"></ms-field>
-                    <ms-button-row id="lc-buttons" divider="false">
-                        <ms-button id="lc-cancel" kind="secondary" icon="close" label="Abbrechen"></ms-button>
-                    </ms-button-row>
-                </ms-form>
-            </div>
-        </ms-card>
-    }
-    else if (Model.LinkExpired)
-    {
-        <ms-alert id="login-link-expired" tone="info" title="Verbindung mit MatIdentity abgelaufen">
-            Die Anfrage, ein Konto mit MatIdentity zu verbinden, gilt nur zehn Minuten. Melde dich erneut &#252;ber
-            MatIdentity an, um es noch einmal zu versuchen.
-        </ms-alert>
-    }
-
-    @if (Model.IdentityEnabled)
-    {
-        <ms-card id="login-sso" title="Anmelden mit MatIdentity" icon="key">
-            <div class="mat-stack">
-                @if (Model.SignedOut)
-                {
-                    <p class="mat-muted">Du bist abgemeldet &#8211; hier und bei MatIdentity.</p>
-                }
-                <ms-button-row id="lf-sso-buttons" divider="false">
-                    <ms-button id="lf-sso" kind="primary" icon="login" label="Mit MatIdentity anmelden"
-                               type="button" href="@Model.IdentitySignInUrl" full-width="true"></ms-button>
-                </ms-button-row>
-                @if (!Model.ShowLocalForm)
-                {
-                    <p class="mat-muted"><a href="@Model.LocalSignInUrl">Mit lokalem Konto anmelden</a></p>
-                }
-            </div>
-        </ms-card>
-    }
+    <ms-button id="lf-sso" kind="primary" size="lg" icon="login" label="Mit MatIdentity anmelden"
+               type="button" href="@Model.IdentitySignInUrl" full-width="true"></ms-button>
 
     @if (Model.ShowLocalForm)
     {
-        <ms-card id="login-card">
-            <ms-form id="login-form" autocomplete="on">
-                <ms-field id="lf-login" for="Input.EmailOrName" autofocus="true"
-                          autocomplete="username" placeholder="z. B. admin"></ms-field>
-                <ms-field id="lf-password" for="Input.Password" type="password"
-                          autocomplete="current-password"></ms-field>
-                <ms-field id="lf-remember" for="Input.RememberMe" type="checkbox"
-                          hint="@("Die Anmeldung bleibt auf diesem Gerät erhalten.")"></ms-field>
-                <ms-field id="lf-return" name="ReturnUrl" type="hidden" value="@Model.ReturnUrl"></ms-field>
-
-                <ms-button-row id="lf-buttons" divider="false">
-                    <ms-button id="lf-submit" kind="primary" icon="check" label="Anmelden" full-width="true"></ms-button>
-                </ms-button-row>
-            </ms-form>
-        </ms-card>
+        <p class="ms-auth__or">oder mit lokalem Konto</p>
     }
-
-    @if (Model.ShowDevelopmentHint && Model.ShowLocalForm)
+    else
     {
-        <ms-alert id="login-dev" tone="info" title="Entwicklungsmodus">
-            Seed-Zugang: Benutzer <strong>admin</strong>, Passwort <strong>admin</strong>
-            (E-Mail <strong>admin&#64;matsplit.local</strong>). Bitte direkt nach der ersten
-            Anmeldung unter <em>Konto</em> ein eigenes Passwort setzen.
-        </ms-alert>
+        <p class="mat-muted mat-text-center mat-m-0"><a href="@Model.LocalSignInUrl">Mit lokalem Konto anmelden</a></p>
     }
+}
 
-    @if (Model.AllowAnonymousJoin)
+@if (Model.ShowLocalForm)
+{
+    <ms-form id="login-form" autocomplete="on">
+        <ms-field id="lf-login" for="Input.EmailOrName" autofocus="@(!offerIdentity)"
+                  autocomplete="username" placeholder="z. B. admin"></ms-field>
+        <ms-field id="lf-password" for="Input.Password" type="password"
+                  autocomplete="current-password"></ms-field>
+        <ms-field id="lf-remember" for="Input.RememberMe" type="checkbox"
+                  hint="Die Anmeldung bleibt auf diesem Gerät erhalten."></ms-field>
+        <ms-field id="lf-return" name="ReturnUrl" type="hidden" value="@Model.ReturnUrl"></ms-field>
+
+        <ms-button-row id="lf-buttons" divider="false">
+            <ms-button id="lf-submit" kind="@(offerIdentity ? "secondary" : "primary")" icon="login"
+                       label="@(linking ? "Anmelden und verbinden" : "Anmelden")" full-width="true"></ms-button>
+        </ms-button-row>
+    </ms-form>
+
+    @if (linking)
     {
-        <ms-card id="login-join" title="Mit Einladungslink beitreten" icon="link">
-            <p class="mat-muted">
-                Du hast einen Einladungslink f&#252;r eine Gruppe bekommen? Dann brauchst du kein
-                Konto: &#246;ffne den Link, w&#228;hle einen Anzeigenamen und du bist dabei.
-            </p>
-        </ms-card>
+        <ms-form id="link-cancel-form" handler="CancelLink" validation-summary="none">
+            <ms-field id="lc-return" name="ReturnUrl" type="hidden" value="@Model.ReturnUrl"></ms-field>
+            <ms-button-row id="lc-buttons" divider="false">
+                <ms-button id="lc-cancel" kind="ghost" icon="close" label="Abbrechen" full-width="true"></ms-button>
+            </ms-button-row>
+        </ms-form>
     }
-</div>
+}
+
+@if (Model.ShowDevelopmentHint && Model.ShowLocalForm)
+{
+    <ms-alert id="login-dev" tone="info" title="Entwicklungsmodus">
+        Seed-Zugang: Benutzer <strong>admin</strong>, Passwort <strong>admin</strong>
+        (E-Mail <strong>admin&#64;matsplit.local</strong>). Bitte direkt nach der ersten Anmeldung unter
+        <em>Konto</em> ein eigenes Passwort setzen.
+    </ms-alert>
+}
+
+@if (Model.AllowAnonymousJoin)
+{
+    <p id="login-join" class="mat-muted mat-text-center mat-m-0">
+        Einladungslink bekommen? Dann brauchst du kein Konto: öffne den Link, wähle einen Namen und du bist dabei.
+    </p>
+}

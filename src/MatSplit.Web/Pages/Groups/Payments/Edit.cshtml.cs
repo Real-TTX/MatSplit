@@ -65,6 +65,39 @@ public class EditModel(
     public string ListUrl =>
         "/Groups/Details?groupId=" + GroupId.ToString(CultureInfo.InvariantCulture) + "&tab=transaktionen";
 
+    /// <summary>
+    /// The payment as it is stored (loaded on GET and POST of an existing one), null for a new one. Delete removes this row, so
+    /// its question names it, not the values of a form that came back with an error.
+    /// </summary>
+    public Payment? Stored { get; private set; }
+
+    /// <summary>The question before Delete names the stored payment (FORM-11): who paid whom how much.</summary>
+    public string DeleteQuestion
+    {
+        get
+        {
+            if (Stored is null)
+            {
+                return "Zahlung wirklich löschen?";
+            }
+
+            var from = MemberName(Stored.FromUserId) ?? Stored.FromUser?.DisplayName;
+            var to = MemberName(Stored.ToUserId) ?? Stored.ToUser?.DisplayName;
+            var amount = Stored.AmountCents > 0 ? " über " + MsHtml.FormatMoney(Stored.AmountCents, Currency) : string.Empty;
+
+            return string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(to)
+                ? "Zahlung wirklich löschen?"
+                : $"Zahlung von {from} an {to}{amount} wirklich löschen?";
+        }
+    }
+
+    /// <summary>The name of a member as the selects show it, null when the id is not one of them.</summary>
+    public string? MemberName(long? userId)
+    {
+        var key = userId?.ToString(CultureInfo.InvariantCulture);
+        return key is null ? null : MemberOptions.FirstOrDefault(x => x.Value == key)?.Text;
+    }
+
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
         var guard = await LoadContextAsync(cancellationToken);
@@ -92,6 +125,7 @@ public class EditModel(
                 Note = payment.Note
             };
 
+            Stored = payment;
             CanDelete = await CanDeleteAsync(payment, cancellationToken);
         }
         else
@@ -129,6 +163,7 @@ public class EditModel(
                 return NotFound();
             }
 
+            Stored = existing;
             CanDelete = await CanDeleteAsync(existing, cancellationToken);
         }
 
@@ -338,7 +373,7 @@ public class EditModel(
     {
         var title = IsExisting ? "Zahlung bearbeiten" : "Neue Zahlung";
 
-        this.SetTitle(title, Group.Name, "paypal");
+        this.SetTitle(title, Group.Name, "ausgleich");
         this.SetBreadcrumb(
             new BreadcrumbItem(Group.Name, "/Groups/Details?groupId=" + GroupId.ToString(CultureInfo.InvariantCulture)),
             new BreadcrumbItem("Zahlungen", ListUrl),

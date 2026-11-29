@@ -7,6 +7,104 @@ Versionierung nach dem in der [README](README.md#versionierungsschema) beschrieb
 
 ## [Unreleased]
 
+### Hinzugefuegt
+
+- **MatSplit auf dem Home-Screen von MatOS** (vormals Mattiverse, Plattform-Vertrag 2): ein Launcher *MatSplit*
+  (oeffnet *Meine Gruppen*) mit den Schnellaktionen *Neue Ausgabe*, *Neue Gruppe*, *Meine Gruppen* und *Mein Konto*,
+  dazu drei Widgets nur fuer Administratoren aus den Kacheln: *Geteilte Ausgaben* (Gruppen, Personen, Ausgaben der
+  letzten 30 Tage, offene Ausgleichszahlungen), *Letzte Buchung* und die Liste *Letzte Ausgaben*
+  (`GET /api/widgets/recentExpenses`, die acht neuesten Ausgaben mit ihrer Gruppe; nur mit dem Schluessel oder dem
+  Token einer Maschine, nie mit Einladungs- oder Nur-Lese-Link).
+- **Administration → Verbindungen** (`/Admin/Connections`, nur Administratoren): zeigt, was MatSplit nutzt (die
+  Anmeldung ueber MatIdentity, `identity.oidc`) und was es dem Home-Screen beitraegt; immer auf Deutsch. Das JSON
+  dazu liefert `GET /api/connections`.
+- **Neue Ausgabe ohne Gruppe** (`/Groups/Expenses/New`, das Ziel der Schnellaktion): mit genau einer Gruppe direkt
+  ins Ausgabenformular, mit mehreren die Auswahl der eigenen Gruppen (Mitglieder und eigener Saldo), ohne Gruppe der
+  Weg zur ersten Gruppe.
+- `MAT_FRAME_ANCESTORS`: MatOS darf MatSplit in seinem Fenster zeigen (`Content-Security-Policy: frame-ancestors`,
+  kein `X-Frame-Options`). `MAT_PUBLIC_URL`: Einladungs- und Nur-Lese-Links beginnen mit dieser Adresse statt mit
+  der des Aufrufs. `MAT_INTERNAL_URL` wird angenommen. Alle drei setzt MatOS bei der Installation; ohne sie bleibt
+  alles wie bisher.
+- **Tag-Helper fuer die Controls von MatUi 0.12** (`docs/ui-controls.md`): `ms-stats`/`ms-stat` (Kennzahlen-Leiste),
+  `ms-seg`/`ms-seg-item` (segmentierte Auswahl, Links oder Umschalter), `ms-tabs`/`ms-tab` (Reiter als Links, mit Zahl),
+  `ms-pill` (Zustand in Worten), `ms-avatars` (Stapel mit "+n"), `ms-form-section`, `ms-card-foot` und der Assistent
+  `ms-form wizard="true"` mit `ms-wizard-step` (Statuszeile, Schrittbalken, Buttonzeile, FORM-26).
+- `ms-field`: `type="choices"` (Karten zur Wahl, `MsChoice`), `type="radio"` (auch `inline`), `type="switch"`,
+  `size="lg|sm"`, `copy="true"` (Eingabegruppe mit Kopieren), Auswahl als Picker (`picker`, `search`) und aus dem Server
+  (`source-url`, FORM-25), `bare="true"` fuer Felder in Zeilen. `ms-empty-state`: `first`, `framed`, `reset-url`.
+  `ms-toolbar`: `count`/`total`/`info` (LIST-12). `ms-table`: `scroll`. `ms-button`: `end`, `icon-end`, `wizard`.
+  `ms-avatar`: `size="xl"`, `status`. `ms-card`: `badge`/`badge-tone`, `foot`.
+- Tests fuer das Markup der Controls (`UiTagHelperTests`), u. a. dass jedes Icon, das eine Seite nennt, existiert.
+
+### Geaendert
+
+- **MatPlatform 2.4.0** (vorher 1.4.0, Kopie unter `src/MatSplit.Web/MatPlatform/`): `GET /api` sagt `"contract": 2`
+  und nennt `consumes` (`identity.oidc`, optional) und `contributes`; neu sind `/api/connections`,
+  `/api/widgets/{id}`, `/api/bindings` und `/api/quotas/{subject}` (MatSplit bietet nichts an und hat keine
+  Kontingente). Die Verbindungen und was MatIdentity zu einer Person sagt liegen unter `/data/matplatform/`.
+- Die Meldungen von `PUT /api/configure` und `POST /api/actions/cleanupSessions` folgen `Accept-Language`
+  (MatOS fragt auf Englisch).
+- Die Zahlen von `GET /api/state` werden hoechstens alle 30 Sekunden neu gezaehlt (die Widgets fragen oft).
+- **MatUi 0.12.0** (vorher 0.8.2): die ganze Kopie unter `wwwroot/matui/`. Neu nutzbar sind u. a. die
+  Kennzahlen-Leiste (`mat-stats`), der Assistent (`mat-wizard`), Auswahllisten aus dem Server (FORM-25) und
+  `mat-auth__card--wide`; ein POST-Formular wird nur einmal gesendet.
+- **Die ganze Oberflaeche neu mit den Controls von MatUi 0.12:**
+  - *Meine Gruppen*: Kennzahlen ueber alle Gruppen (Du bekommst, Du schuldest, Offene Ausgleiche, Gruppen; Waehrungen
+    getrennt), Gruppenkarten mit Initialen, Saldo mit Status-Pill, Mitglieder-Avataren und "aktiv vor ..."; der unklare
+    Balken entfaellt, die Werkzeugleiste zeigt die Anzahl.
+  - *Gruppe*: Kennzahlen statt Hero-Karte, der eigene Saldo steht gross vorne und fuehrt zum Kontostand; Reiter mit
+    Zaehlern, Filter als Segmente, Transaktionen nach Tagen gruppiert, Mitgliederzeilen mit Admin-/Gast-Pill und fuer
+    Verwalter als ganze Zeile zum Bearbeiten. *Kontostand*: Ausgleichszahlungen zuerst mit Personen-Paar,
+    "Du zahlst"/"Du bekommst" und PayPal-Link; die Rueckfrage zu "Als bezahlt verbuchen" nennt, wer an wen zahlt.
+    Die *Nur-Lese-Ansicht* sieht genauso aus, nur ohne Bearbeiten.
+  - *Ausgabe erfassen*: drei Karten (Ausgabe, Aufteilung, Beleg), Betrag als grosses Feld, die Speichern-Leiste bleibt
+    auf dem Handy unten; Aufteilung als Auswahlkarten, jedes Mitglied als Zeile mit Avatar, Haken, Stepper oder festem
+    Betrag und live berechnetem Anteil; "noch zu verteilen" farbig mit Symbol; verwendete Kategorien als
+    Schnellauswahl; Belege als Galerie. *Zahlung*: "Von" und "An" mit Richtungspfeil.
+  - *Mitglied hinzufuegen*: "Neue Person" oder "Bestehender Benutzer"; bestehende Benutzer werden auf dem Server gesucht
+    statt aus einer Liste aller Benutzer gewaehlt, die Auswahl wird beim Speichern erneut geprueft.
+  - *Neue Gruppe* als Assistent in vier Schritten (Gruppe, Waehrung, Mitglieder ohne Konto per Namen, Einladungslink);
+    *Gruppe bearbeiten* als schlichtes Formular, Einladungslink mit Kopieren, falscher QR-Hinweis entfernt.
+    *Gruppe teilen*: drei Karten (Einladungslink, Link verwalten, Nur-Lese-Link) mit Status als Pill.
+    *Historie*: Aktivitaetsverlauf nach Tagen statt Tabelle, Filter als Segmente.
+  - *Menue*: "Ausgabe erfassen" als Hauptaktion ganz oben (in einer Gruppe direkt fuer diese Gruppe). Anmelden,
+    Einladung, Abmelden, Fehlerseiten und "Kein Zugriff" sind eine Karte mit Logo; Abmelden fragt nicht mehr doppelt.
+    *Konto*: Kopf mit Avatar, Design als Umschalter System/Hell/Dunkel (gilt sofort, Speichern ueberschreibt es nicht
+    mehr), Passwort als eigener Abschnitt, angemeldete Geraete als Liste.
+  - *Administration*: Kennzahlen-Leiste und eine Karte "System & Konfiguration"; Benutzer- und Gruppenliste mit Avatar
+    und Name als Link, Status-Pills und Karten auf dem Handy; *Benutzer zusammenfuehren* sucht Quelle und Ziel auf dem
+    Server und zeigt die Schritte; *Einstellungen* in Abschnitten.
+  - Keine Inline-Skripte mehr (Layout, Ausgabe, Konto, Offline-Seite: `js/expense-split.js`, `js/profile.js`,
+    `js/offline-page.js`); Service-Worker-Cache `v10`.
+- Administratoren haben zwei Menues, "Gruppen" und "Administration", mit dem Umschalter von MatUi am Ende des Menues
+  (SHELL-15); unter `/Admin` ist die Administration offen.
+- *Historie*: der Typ (Alle, Ausgaben, Zahlungen, Mitglieder) ist ein Filter der Werkzeugleiste statt eines zweiten
+  Bedienelements ueber der Liste.
+- *Mitglied hinzufuegen*: die Suche nach bestehenden Benutzern zeigt Gruppen-Admins die E-Mail-Adresse nur maskiert
+  (`a***@beispiel.de`); Administratoren sehen sie ganz, gesucht wird weiter ueber die ganze Adresse.
+- Fehler vom Server sind fuer Screenreader am Feld markiert (`aria-invalid`), die Zusammenfassung verlinkt die Felder,
+  und das erste fehlerhafte Feld hat den Fokus. Verlinkte Karten und das aktive Segment zeigen den Fokusring.
+- Ohne `MAT_FRAME_ANCESTORS` traegt jede Antwort `X-Frame-Options: SAMEORIGIN` (vorher nur Seiten mit Formular), damit
+  MatSplit nicht in fremde Seiten eingebettet werden kann; mit der Variable gilt wie bisher `frame-ancestors`.
+- Das Menue fragt die Gruppen-Adminrechte nicht mehr bei jeder Seite fuer jede Gruppe einzeln ab.
+- Die Icon-Namen des Toolkits liest `MsHtml` aus `matui-icons.svg` statt aus einer Handliste: das Icon am Button
+  "Mit MatIdentity anmelden" (`login`) ist wieder sichtbar, alle Icons von MatUi 0.12 sind nutzbar.
+- `ms-card tone` kennt nur noch `accent` (die einzige Kartenvariante von MatUi); ein anderer Ton bricht mit einer Meldung ab.
+  *Benutzer zusammenfuehren* zeigt Quelle, Ziel und Bestaetigung jetzt mit einem Zustand im Kartenkopf
+  ("Wird geloescht", "Bleibt", "Nicht umkehrbar") statt mit Toenen, die nie gezeichnet wurden.
+- `ms-card` und `ms-list` nutzen Klassen von MatUi statt `ms-card-text`, `ms-card-action` und `ms-list-title`; diese
+  Regeln und der Notbehelf fuer `mat-input-icon--end` (in MatUi 0.8.1 behoben) sind aus `app.css` entfernt.
+
+### Behoben
+
+- Das Blaettern durch die Transaktionen einer Gruppe (`?page=2`) funktioniert wieder.
+- Die Fussleiste steht auf breiten Bildschirmen wieder buendig mit dem Inhalt.
+- "Dein Anteil" der Gruppe zaehlt empfangene Zahlungen nicht mehr mit (wie auf dem Kontostand).
+- Eine Seitenzahl hinter der letzten Seite zeigt die letzte Seite statt einer leeren Liste.
+- Die Rueckfrage zum Loeschen einer Zahlung oder Ausgabe nennt nach einem abgelehnten Speichern die gespeicherten Werte,
+  nicht die eingegebenen.
+- Der Statusfilter der Benutzer- und Gruppenliste meldet nach einer Suche nicht mehr "Dieses Feld darf nicht leer sein.".
+
 ### Geplant
 
 - Bestehende Benutzer per E-Mail in Gruppen einladen (aktuell: Einladungslink).

@@ -16,7 +16,10 @@ public static class MsUi
 
     /// <summary>
     /// The texts the toolkit writes itself (dialog buttons, the tip after Copy), in German. They go on the
-    /// <c>html</c> element; the markup of a page keeps its own words.
+    /// <c>html</c> element; the markup of a page keeps its own words. Only the families that have no German of their own
+    /// are here: matui.js has a German table (chosen by <c>lang="de"</c> on <c>html</c>) for the wizard (<c>data-wz-*</c>),
+    /// the upload (<c>data-up-*</c>), the pickers (<c>data-pk-*</c>), the stepper (<c>data-stp-*</c>), the item lists
+    /// (<c>data-il-*</c>) and the search, slider, rating, tree, carousel and schedule; a test keeps an eye on that.
     /// </summary>
     public static IHtmlContent ToolkitTexts { get; } = new HtmlString(
         "data-dlg-ok=\"OK\" data-dlg-cancel=\"Abbrechen\" data-dlg-close=\"Schließen\" " +

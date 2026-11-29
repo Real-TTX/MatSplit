@@ -12,6 +12,8 @@
         desktop browsers). data-ms-compress="false" turns it off.
       * "Foto aufnehmen": the camera with a live picture in a MatUi dialog (getUserMedia); without a
         camera, or when access is denied, the file dialog opens instead (input capture="environment").
+      * data-ms-receipt-submit="id": the element with that id (the "Beleg hochladen" button of a saved
+        expense) is shown only while a file is chosen. Without the script it is always there.
 
     Dependency free, ES5 syntax, works offline - no CDN, no bundler.
     The upload itself is a normal multipart form post to the razor page handler.
@@ -293,8 +295,19 @@
         field.setAttribute('data-ms-receipt-ready', 'true');
 
         var state = { field: field, wrap: wrap, input: input };
+        var submitId = field.getAttribute('data-ms-receipt-submit');
+        var submit = submitId ? document.getElementById(submitId) : null;
+
+        function syncSubmit(count) {
+            if (submit) {
+                submit.hidden = !(count > 0);
+            }
+        }
+
+        syncSubmit(input.files ? input.files.length : 0);
 
         wrap.addEventListener('mat:upload-change', function (event) {
+            syncSubmit(event.detail.files ? event.detail.files.length : (input.files ? input.files.length : 0));
             if (event.detail.source === 'api') {
                 return;
             }

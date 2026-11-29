@@ -1,73 +1,65 @@
 @page
 @model MatSplit.Web.Pages.Groups.EditModel
 
-<ms-card id="group-card"
-         title="@(Model.IsNew ? "Neue Gruppe" : "Gruppe bearbeiten")"
-         subtitle="Name, Währung und Einladung der gemeinsamen Kasse"
-         icon="group">
+@if (Model.IsNew)
+{
+    @* A new group is a set-up in steps (FORM-26): one form, the script of MatUi shows one step at a time and checks it
+       before "Weiter"; without the script all steps stand one below the other and "Gruppe anlegen" sends them. *@
+    <partial name="_EditWizard" model="Model" />
+}
+else
+{
+    <ms-card id="group-card">
+        <ms-form id="group-form">
+            <ms-form-section id="gf-sec-group" title="Gruppe" text="Name und Beschreibung sehen alle Mitglieder.">
+                <ms-field id="gf-name" for="Input.Name" placeholder="z. B. Sommerurlaub 2026"></ms-field>
+                <ms-field id="gf-description" for="Input.Description" type="textarea" rows="3"
+                          placeholder="Worum geht es in dieser Gruppe?"></ms-field>
+            </ms-form-section>
 
-    <ms-form id="group-form" columns="2">
-        <ms-field id="gf-name" for="Input.Name" full-width="true"
-                  placeholder="z. B. Sommerurlaub 2026" autofocus="true"></ms-field>
+            <ms-form-section id="gf-sec-currency" title="Währung" text="Alle Beträge dieser Gruppe werden in dieser Währung geführt.">
+                <ms-field id="gf-currency" for="Input.Currency" type="select" items="Model.CurrencyOptions"></ms-field>
+            </ms-form-section>
 
-        <ms-field id="gf-currency" for="Input.Currency" type="select"
-                  items="Model.CurrencyOptions"
-                  hint="Alle Beträge dieser Gruppe werden in dieser Währung geführt."></ms-field>
+            <ms-form-section id="gf-sec-invite" title="Einladung" text="Wer den Link öffnet, kann der Gruppe ohne eigenes Konto beitreten.">
+                <ms-field id="gf-invite" for="Input.InviteEnabled" type="checkbox"
+                          hint="Ohne Link fügst du Mitglieder selbst hinzu."></ms-field>
 
-        <ms-field id="gf-invite" for="Input.InviteEnabled" type="checkbox"
-                  hint="Mitglieder können ohne Konto per Link beitreten."></ms-field>
+                <ms-field id="gf-invite-url" type="static" label="Einladungslink"
+                          value="@Model.InviteUrl" copy="true" mono="true"
+                          depends-on="Input.InviteEnabled" depends-value="true"></ms-field>
 
-        <ms-field id="gf-description" for="Input.Description" type="textarea" rows="3" full-width="true"
-                  placeholder="Worum geht es in dieser Gruppe?"></ms-field>
+                <ms-field id="gf-invite-new" for="Input.RegenerateInvite" type="checkbox"
+                          depends-on="Input.InviteEnabled" depends-value="true"
+                          hint="Der bisherige Link wird dadurch ungültig."></ms-field>
 
-        @if (!Model.IsNew)
-        {
-            <ms-field id="gf-invite-url" type="static" label="Einladungslink"
-                      value="@Model.InviteUrl" full-width="true"
-                      depends-on="Input.InviteEnabled" depends-value="true"
-                      hint="Kopieren, Neuerzeugen und QR-Anzeige findest du unter Mitglieder."></ms-field>
+                <ms-button id="gf-share" kind="secondary" size="sm" icon="share" label="Einladung teilen" type="button"
+                           href="@Model.ShareUrl" class="mat-self-start"
+                           title="WhatsApp, Telegram und der Nur-Lese-Link"></ms-button>
+            </ms-form-section>
 
-            <ms-field id="gf-invite-new" for="Input.RegenerateInvite" type="checkbox" full-width="true"
-                      depends-on="Input.InviteEnabled" depends-value="true"
-                      hint="Der bisherige Link wird dadurch ungültig."></ms-field>
+            <ms-field id="gf-id" for="Input.Id" type="hidden"></ms-field>
 
-            <ms-field id="gf-created" type="static" label="Angelegt"
-                      value="@Model.CreatedDisplay"></ms-field>
-
-            @if (Model.UpdatedDisplay is not null)
-            {
-                <ms-field id="gf-updated" type="static" label="Zuletzt geändert"
-                          value="@Model.UpdatedDisplay"></ms-field>
-            }
-        }
-
-        <ms-field id="gf-id" for="Input.Id" type="hidden"></ms-field>
-
-        <ms-button-row id="gf-buttons">
-            <ms-button id="gf-save" kind="primary" icon="save" label="Speichern"></ms-button>
-            <ms-button id="gf-back" kind="secondary" icon="back" label="Zurück" type="button"
-                       href="@(Model.IsNew ? "/Groups" : $"/Groups/Details?groupId={Model.Id}")"></ms-button>
-            @if (!Model.IsNew)
-            {
+            <ms-button-row id="gf-buttons" divider="true" sticky="true">
+                <ms-button id="gf-save" kind="primary" icon="save" label="Speichern"></ms-button>
+                <ms-button id="gf-back" kind="secondary" icon="back" label="Zurück" type="button"
+                           href="@($"/Groups/Details?groupId={Model.Id}")"></ms-button>
                 <ms-button id="gf-delete" kind="danger" icon="trash" label="Löschen"
                            handler="Delete"
-                           confirm="Gruppe wirklich löschen? Ausgaben und Zahlungen werden mit archiviert."></ms-button>
-            }
-        </ms-button-row>
-    </ms-form>
-</ms-card>
+                           confirm="@($"Gruppe „{Model.Input.Name}“ wirklich löschen? Ausgaben und Zahlungen werden mit archiviert.")"></ms-button>
+            </ms-button-row>
+        </ms-form>
 
-@if (!Model.IsNew)
-{
-    @* Activity log lives under "Gruppe verwalten" now (moved off the dashboard):
-       a protocol/management feature reachable only from here. *@
-    <ms-card id="group-history-card"
-             title="Aktivitätsprotokoll"
-             subtitle="Chronologisches Protokoll aller Änderungen an dieser Gruppe"
-             icon="history">
-        <ms-button-row id="gh-buttons">
-            <ms-button id="gh-open" kind="secondary" icon="history" label="Protokoll öffnen" type="button"
-                       href="@($"/Groups/History?groupId={Model.Id}")"></ms-button>
-        </ms-button-row>
+        <ms-card-foot>
+            <dl class="mat-kv">
+                <dt>Angelegt</dt>
+                <dd class="mat-mono">@Model.CreatedDisplay</dd>
+                @if (Model.UpdatedDisplay is not null)
+                {
+                    <dt>Zuletzt geändert</dt>
+                    <dd class="mat-mono">@Model.UpdatedDisplay</dd>
+                }
+            </dl>
+        </ms-card-foot>
     </ms-card>
 }

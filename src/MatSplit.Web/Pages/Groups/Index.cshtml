@@ -1,11 +1,35 @@
 @page
+@using MatSplit.Web.Pages.Groups
 @model MatSplit.Web.Pages.Groups.IndexModel
 @* Creation is the prominent "Neue Gruppe" button under the list (desktop AND mobile) and the plus at the
    heading of the groups in the menu, so this page sets no "+" in the header bar. *@
+@{
+    var nowUtc = DateTime.UtcNow;
+}
+
+@if (Model.GroupCount > 0)
+{
+    @* What the user stands at across all groups. Amounts of groups in other currencies are not converted: each currency
+       is added up on its own ("120,00 € + 45,00 CHF"). *@
+    <ms-stats id="groups-stats">
+        <ms-stat id="groups-stat-credit" label="Du bekommst" value="@IndexModel.AmountsText(Model.CreditTotals, Model.MainCurrency)"
+                 tone="@(Model.CreditGroupCount > 0 ? "success" : null)"
+                 delta="@(Model.CreditGroupCount > 0 ? "zurück aus " + GroupText.Count(Model.CreditGroupCount, "Gruppe", "Gruppen") : "Niemand schuldet dir etwas")"></ms-stat>
+        <ms-stat id="groups-stat-debt" label="Du schuldest" value="@IndexModel.AmountsText(Model.DebtTotals, Model.MainCurrency)"
+                 tone="@(Model.DebtGroupCount > 0 ? "danger" : null)"
+                 delta="@(Model.DebtGroupCount > 0 ? "in " + GroupText.Count(Model.DebtGroupCount, "Gruppe", "Gruppen") : "Du schuldest niemandem etwas")"></ms-stat>
+        <ms-stat id="groups-stat-open" label="Offene Ausgleiche" value="@Model.OpenSettlementCount.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                 tone="@(Model.OpenSettlementCount > 0 ? "warning" : null)"
+                 delta="@(Model.OpenSettlementCount > 0 ? "in " + GroupText.Count(Model.SettlementGroupCount, "Gruppe", "Gruppen") : "Alles ausgeglichen")"></ms-stat>
+        <ms-stat id="groups-stat-count" label="Gruppen" value="@Model.GroupCount.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                 delta="@(GroupText.Count(Model.PeopleCount, "Person", "Personen") + " dabei")"></ms-stat>
+    </ms-stats>
+}
 
 <ms-list id="groups">
 
-    <ms-toolbar id="groups-tools" action="/Groups" reset-url="/Groups">
+    <ms-toolbar id="groups-tools" action="/Groups" reset-url="/Groups"
+                count="@Model.Result.TotalCount" total="@Model.GroupCount" count-label="Gruppen" count-label-one="Gruppe">
         <ms-field id="groups-search" name="search" type="search" label="Suche"
                   value="@Model.Search" placeholder="Name oder Beschreibung"></ms-field>
         <ms-field id="groups-sort" name="sort" type="select" label="Sortierung"
@@ -14,56 +38,60 @@
 
     @if (Model.Result.TotalCount > 0)
     {
-        @* The groups are cards that are links: name, the own saldo, the members and how much was spent
-           compared with the group that spent the most. *@
+        @* One card per group, the whole card opens it: the initials and the name, the description, the own saldo with its
+           state in words, the members and when something last happened. *@
         <div class="mat-gallery ms-grouplist" id="groups-cards">
             @foreach (var group in Model.Result.Items)
             {
-                var spentPct = Model.MaxExpensesCents > 0
-                    ? Math.Clamp((int)Math.Round(group.TotalExpensesCents * 100d / Model.MaxExpensesCents), 0, 100)
-                    : 0;
+                var names = group.MemberNames ?? [];
+                var people = group.ShareTotal != group.MemberCount
+                    ? $" · {GroupText.Count(group.ShareTotal, "Person", "Personen")}"
+                    : string.Empty;
 
-                <a class="mat-card ms-grouplist__item" href="@($"/Groups/Details?groupId={group.Id}")">
-                    <span class="ms-grouplist__top">
-                        <span class="ms-grouplist__name">@group.Name</span>
-                        <span class="ms-grouplist__balance">
-                            <span class="ms-grouplist__balance-label">Saldo</span>
-                            <ms-money cents="@group.OwnBalanceCents" currency="@group.Currency" show-sign="true"></ms-money>
-                        </span>
-                    </span>
-                    @if (!string.IsNullOrWhiteSpace(group.Description))
-                    {
-                        <span class="mat-muted ms-grouplist__description">@group.Description</span>
-                    }
-                    <span class="mat-muted">
-                        @group.MemberCount @(group.MemberCount == 1 ? "Mitglied" : "Mitglieder")
-                        @if (group.ShareTotal != group.MemberCount)
-                        {
-                            <span class="mat-tag">@group.ShareTotal Anteile</span>
-                        }
-                    </span>
-                    <div class="mat-meter" role="progressbar" aria-valuenow="@spentPct" aria-valuemin="0" aria-valuemax="100"
-                         aria-label="Anteil an den Ausgaben der größten Gruppe">
-                        <div class="mat-meter__fill" data-value="@spentPct"></div>
+                <a class="mat-card ms-grouplist__item" id="@($"group-card-{group.Id}")" href="@($"/Groups/Details?groupId={group.Id}")">
+                    <div class="mat-card__head">
+                        <span class="mat-item__tile mat-item__tile--accent ms-grouplist__tile" aria-hidden="true">@GroupText.Initials(group.Name)</span>
+                        <div class="mat-flex-fill mat-min-w-0">
+                            <h2 class="mat-card__title ms-grouplist__name">@group.Name</h2>
+                            @if (!string.IsNullOrWhiteSpace(group.Description))
+                            {
+                                <p class="mat-card__sub ms-grouplist__desc">@group.Description</p>
+                            }
+                        </div>
                     </div>
-                    <span class="ms-grouplist__spent">
-                        <ms-money cents="@group.TotalExpensesCents" currency="@group.Currency"></ms-money> ausgegeben
-                    </span>
-                    <span class="ms-grouplist__spent">
-                        Letzte Aktivität @MatSplit.Web.Pages.Groups.IndexModel.FormatMoment(group.LastActivityUtc)
-                    </span>
+                    <div class="mat-card__body ms-grouplist__body">
+                        <div class="mat-row mat-row--between mat-items-start">
+                            <div class="mat-stat mat-min-w-0">
+                                <span class="mat-stat__label">Dein Saldo</span>
+                                <span class="mat-stat__value"><ms-money cents="@group.OwnBalanceCents" currency="@group.Currency" show-sign="true"></ms-money></span>
+                            </div>
+                            <ms-pill tone="@GroupText.BalancePillTone(group.OwnBalanceCents)" text="@GroupText.BalancePill(group.OwnBalanceCents)"
+                                     class="mat-flex-shrink-0"></ms-pill>
+                        </div>
+                        @* the count stands beside the stack and moves under it when the card is too narrow, never cut *@
+                        <div class="mat-row mat-gap-2">
+                            <ms-avatars names="names"></ms-avatars>
+                            <span class="mat-muted mat-fs-sm">@GroupText.Count(group.MemberCount, "Mitglied", "Mitglieder")@people</span>
+                        </div>
+                    </div>
+                    <div class="mat-card__foot">
+                        <span class="mat-muted mat-fs-sm">@IndexModel.FootText(group, nowUtc)</span>
+                    </div>
                 </a>
             }
         </div>
     }
-
-    @if (Model.Result.TotalCount == 0)
+    else if (Model.HasSearch)
     {
-        <ms-empty-state id="groups-empty"
-                        title="@(string.IsNullOrWhiteSpace(Model.Search) ? "Noch keine Gruppe" : "Keine Treffer")"
-                        text="@(string.IsNullOrWhiteSpace(Model.Search) ? "Lege eine Gruppe an, lade deine Leute ein und tracke die erste Ausgabe." : "Zu deiner Suche passt keine Gruppe. Setze den Filter zurück.")"
-                        icon="group"
-                        action-url="@(Model.CanCreateGroup && string.IsNullOrWhiteSpace(Model.Search) ? "/Groups/Edit" : null)"
+        <ms-empty-state id="groups-none" title="Nichts gefunden"
+                        text="@($"Keine Gruppe passt zur Suche „{Model.Search!.Trim()}“.")"
+                        reset-url="/Groups" reset-label="Suche zurücksetzen"></ms-empty-state>
+    }
+    else
+    {
+        <ms-empty-state id="groups-empty" first="true" icon="users" title="Noch keine Gruppe"
+                        text="@(Model.CanCreateGroup ? "Lege eine Gruppe an, lade deine Leute ein und erfasse die erste Ausgabe." : "Du bist noch in keiner Gruppe. Öffne den Einladungslink, den du bekommen hast.")"
+                        action-url="@(Model.CanCreateGroup ? "/Groups/Edit" : null)"
                         action-label="Neue Gruppe"></ms-empty-state>
     }
 

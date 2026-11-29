@@ -5,70 +5,94 @@
     {
         UserRole.Admin => "Administrator",
         UserRole.User => "Benutzer",
-        _ => "Gast (Einladungslink)"
+        _ => "Gast"
     };
+    var headText = Model.IsAnonymousAccount
+        ? "Über einen Einladungslink dabei"
+        : string.IsNullOrWhiteSpace(Model.Email) ? roleText : $"{roleText} · {Model.Email}";
+    var theme = Model.Theme switch
+    {
+        ThemeMode.Light => "light",
+        ThemeMode.Dark => "dark",
+        _ => "system"
+    };
+    var now = DateTime.Now;
+    var otherSessions = Model.SessionRows.Count(session => !session.IsCurrent);
 }
 
-<div class="mat-stack">
-    <div class="ms-profile-head">
-        <ms-avatar name="@Model.DisplayName" size="lg" you="true"></ms-avatar>
-        <div class="ms-profile-head__meta">
-            <span class="ms-profile-head__name">@Model.DisplayName</span>
-            <span class="ms-profile-head__role">@roleText</span>
+@* Who is signed in: one row, the avatar, the name, the role and the address. *@
+<ul class="mat-itemlist mat-itemlist--inset ms-profile-head" aria-label="Dein Konto">
+    <li class="mat-item">
+        <div class="mat-item__main">
+            <span class="mat-item__lead">
+                <ms-avatar name="@Model.DisplayName" size="xl" you="true"></ms-avatar>
+            </span>
+            <span class="mat-item__body">
+                <span class="mat-item__title mat-fs-xl">@Model.DisplayName</span>
+                <span class="mat-item__text">@headText</span>
+            </span>
+            @if (Model.IsAnonymousAccount)
+            {
+                <span class="mat-item__end"><ms-pill tone="warn" text="Gast"></ms-pill></span>
+            }
         </div>
-    </div>
+    </li>
+</ul>
 
-    @if (Model.IsAnonymousAccount)
-    {
-        <ms-card id="profile-upgrade" title="Konto sichern"
-                 subtitle="Aus dem Gastzugang ein richtiges Konto machen" icon="link" tone="accent">
-            <ms-form id="upgrade-form" handler="Upgrade" columns="2">
-                <p>
-                    Dein Konto wurde &#252;ber einen Einladungslink erstellt und hat noch kein
-                    Passwort. Vergib eine E-Mail-Adresse und ein Passwort, damit du dich auch ohne
-                    den Einladungslink anmelden kannst.
-                </p>
+@if (Model.IsAnonymousAccount)
+{
+    <ms-card id="profile-upgrade" title="Konto sichern"
+             subtitle="Aus dem Gastzugang ein richtiges Konto machen" icon="lock" tone="accent">
+        <ms-form id="upgrade-form" handler="Upgrade" columns="2">
+            <p class="mat-field--full mat-m-0">
+                Dein Konto wurde über einen Einladungslink erstellt und hat noch kein Passwort. Vergib eine
+                E-Mail-Adresse und ein Passwort, damit du dich auch ohne den Einladungslink anmelden kannst.
+            </p>
 
-                <ms-field id="uf-email" name="email" type="email" label="E-Mail" required="true"
-                          value="@Model.UpgradeEmail" autocomplete="email"
-                          placeholder="name@@beispiel.de"></ms-field>
-                <ms-field id="uf-password" name="password" type="password" label="Passwort"
-                          required="true" autocomplete="new-password"
-                          hint="Mindestens 6 Zeichen."></ms-field>
-                <ms-field id="uf-confirm" name="confirmPassword" type="password"
-                          label="Passwort wiederholen" required="true"
-                          autocomplete="new-password"></ms-field>
+            <ms-field id="uf-email" name="email" type="email" label="E-Mail" required="true" full-width="true"
+                      value="@(Model.UpgradeEmail ?? Model.Email)" autocomplete="email"
+                      placeholder="name@@beispiel.de"></ms-field>
+            <ms-field id="uf-password" name="password" type="password" label="Passwort"
+                      required="true" autocomplete="new-password"
+                      hint="Mindestens 6 Zeichen."></ms-field>
+            <ms-field id="uf-confirm" name="confirmPassword" type="password"
+                      label="Passwort wiederholen" required="true"
+                      autocomplete="new-password"></ms-field>
 
-                <ms-button-row id="uf-buttons">
-                    <ms-button id="uf-save" kind="primary" icon="save" label="Konto einrichten"></ms-button>
-                </ms-button-row>
-            </ms-form>
-        </ms-card>
-    }
+            <ms-button-row id="uf-buttons">
+                <ms-button id="uf-save" kind="primary" icon="lock" label="Konto sichern"></ms-button>
+            </ms-button-row>
+        </ms-form>
+    </ms-card>
+}
 
-    <ms-card id="profile-card" title="Profil" subtitle="Name, Kontakt und Farbschema" icon="user">
-        <ms-form id="profile-form" columns="2">
-            <ms-field id="pf-name" for="Input.DisplayName" full-width="true"
-                      autocomplete="name" placeholder="z. B. Horst"></ms-field>
+@* The profile: one form in sections, one Save under all of them. The theme is not part of it: it applies at once (below). *@
+<ms-card id="profile-card">
+    <ms-form id="profile-form">
+        <ms-form-section id="pf-person" title="Persönliche Daten" text="So sehen dich die anderen in deinen Gruppen.">
+            <ms-field id="pf-name" for="Input.DisplayName" autocomplete="name" placeholder="z. B. Horst"></ms-field>
+            @* A guest gives the address in "Konto sichern" above, together with the password: one e-mail field per page. *@
+            @if (!Model.IsAnonymousAccount)
+            {
+                <ms-field id="pf-email" for="Input.Email" type="email" autocomplete="email"
+                          placeholder="name@@beispiel.de"
+                          hint="Für die Anmeldung und damit dich andere finden. Optional."></ms-field>
+            }
+        </ms-form-section>
 
-            <ms-field id="pf-email" for="Input.Email" type="email" autocomplete="email"
-                      placeholder="name@@beispiel.de"
-                      hint="@("Wird f\u00fcr die Anmeldung verwendet. Optional.")"></ms-field>
-            <ms-field id="pf-theme" for="Input.Theme" type="select" items="Model.ThemeOptions"
-                      hint="@("Gilt auf allen Ger\u00e4ten dieses Kontos.")"></ms-field>
-
-            <ms-field id="pf-paypal" for="Input.PayPalAddress"
+        <ms-form-section id="pf-pay" title="PayPal" text="Damit dir die anderen ihren Anteil mit einem Tipp schicken können.">
+            <ms-field id="pf-paypal" for="Input.PayPalAddress" autocomplete="off"
                       placeholder="horst oder https://paypal.me/horst"
                       hint="paypal.me-Name, paypal.me-Adresse oder PayPal-E-Mail-Adresse."></ms-field>
-            <ms-field id="pf-paypal-preview" type="static" label="PayPal-Link"
-                      value="@(Model.PayPalPreview ?? "\u2013")"
-                      hint="@("Mit diesem Link k\u00f6nnen dir andere Mitglieder Geld schicken.")"></ms-field>
+            <ms-field id="pf-paypal-preview" type="static" label="Dein PayPal-Link"
+                      value="@(Model.PayPalPreview ?? "–")"
+                      hint="Mit diesem Link können dir andere Mitglieder Geld schicken."></ms-field>
+        </ms-form-section>
 
-            @if (Model.HasPassword)
-            {
-                <hr class="ms-sep mat-field--full" />
-
-                <ms-field id="pf-change" for="Input.ChangePassword" type="checkbox" full-width="true"></ms-field>
+        @if (Model.HasPassword)
+        {
+            <ms-form-section id="pf-secret" title="Passwort" text="Für die Anmeldung mit E-Mail-Adresse oder Benutzername.">
+                <ms-field id="pf-change" for="Input.ChangePassword" type="checkbox"></ms-field>
                 <ms-field id="pf-current" for="Input.CurrentPassword" type="password"
                           autocomplete="current-password"
                           depends-on="Input.ChangePassword" depends-value="true"></ms-field>
@@ -78,155 +102,105 @@
                 <ms-field id="pf-confirm" for="Input.ConfirmPassword" type="password"
                           autocomplete="new-password"
                           depends-on="Input.ChangePassword" depends-value="true"></ms-field>
-            }
+            </ms-form-section>
+        }
 
-            <ms-button-row id="pf-buttons">
-                <ms-button id="pf-save" kind="primary" icon="save" label="Speichern"></ms-button>
-                <ms-button id="pf-back" kind="secondary" icon="back" label="@("Zur\u00fcck")"
-                           type="button" href="/Groups"></ms-button>
-            </ms-button-row>
-        </ms-form>
-    </ms-card>
+        <ms-button-row id="pf-buttons">
+            @* one primary per view: for a guest it is "Konto sichern" above *@
+            <ms-button id="pf-save" kind="@(Model.IsAnonymousAccount ? "secondary" : "primary")" icon="save" label="Speichern"></ms-button>
+            <ms-button id="pf-back" kind="secondary" icon="back" label="Zurück"
+                       type="button" href="/Groups"></ms-button>
+        </ms-button-row>
+    </ms-form>
+</ms-card>
 
-    <ms-card id="profile-sessions" title="Aktive Sitzungen"
-             subtitle="@("Ger\u00e4te, die aktuell angemeldet sind")" icon="users">
-        <ms-form id="sessions-form" handler="EndSession" validation-summary="none">
-            <ms-table id="sessions-table" caption="Aktive Sitzungen dieses Kontos" dense="true">
-                <thead>
-                    <tr>
-                        <th scope="col">Ger&#228;t</th>
-                        <th scope="col">Angemeldet</th>
-                        <th scope="col">Letzter Zugriff</th>
-                        <th scope="col">L&#228;uft ab</th>
-                        <th scope="col"><span class="mat-sr-only">Aktionen</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var session in Model.SessionRows)
-                    {
-                        var confirmText = session.IsCurrent
-                            ? "Diese Sitzung beenden? Du wirst dabei abgemeldet."
-                            : "Diese Sitzung wirklich beenden?";
-                        <tr>
-                            <td data-label="Ger&#228;t">
-                                @session.Device
+@* The theme as a segmented control that applies at once and is saved to the account (matui.js: data-theme-set posts to
+   data-theme-save-url, the same handler as the theme button of the menu). *@
+<ms-card id="profile-theme" title="Design" subtitle="Gilt sofort, auf allen Geräten dieses Kontos." icon="palette">
+    <ms-seg id="pf-theme" aria-label="Design">
+        <ms-seg-item id="pf-theme-system" icon="monitor" label="System" active="@(theme == "system")"
+                     data-theme-set="system" data-theme-save-url="@ProfileModel.ThemeSaveUrl"></ms-seg-item>
+        <ms-seg-item id="pf-theme-light" icon="sun" label="Hell" active="@(theme == "light")"
+                     data-theme-set="light" data-theme-save-url="@ProfileModel.ThemeSaveUrl"></ms-seg-item>
+        <ms-seg-item id="pf-theme-dark" icon="moon" label="Dunkel" active="@(theme == "dark")"
+                     data-theme-set="dark" data-theme-save-url="@ProfileModel.ThemeSaveUrl"></ms-seg-item>
+    </ms-seg>
+</ms-card>
+
+@* The devices that are signed in: a list of rows, the current one marked; each can be signed out on its own. *@
+<ms-card id="profile-sessions" title="Angemeldete Geräte" subtitle="Hier ist dein Konto gerade angemeldet."
+         icon="smartphone" flush="true">
+    <ms-form id="sessions-form" handler="EndSession" validation-summary="none">
+        @if (Model.SessionRows.Count == 0)
+        {
+            <ms-empty-state id="sessions-empty" icon="smartphone" title="Keine Sitzungen"
+                            text="Es sind derzeit keine Sitzungen registriert."></ms-empty-state>
+        }
+        else
+        {
+            <ul class="mat-itemlist mat-itemlist--lines-inset" aria-label="Angemeldete Geräte">
+                @foreach (var session in Model.SessionRows)
+                {
+                    var confirmText = session.IsCurrent
+                        ? "Diese Sitzung beenden? Du wirst dabei abgemeldet."
+                        : $"Die Sitzung auf „{session.Device}“ beenden?";
+                    <li class="mat-item mat-item--wrap">
+                        <div class="mat-item__main">
+                            <span class="mat-item__lead">
+                                <span class="mat-item__tile@(session.IsCurrent ? " mat-item__tile--accent" : string.Empty)">
+                                    <ms-icon name="@(session.IsPhone ? "smartphone" : "monitor")"></ms-icon>
+                                </span>
+                            </span>
+                            <span class="mat-item__body">
+                                <span class="mat-item__title">@session.Device</span>
                                 @if (session.IsCurrent)
                                 {
-                                    <span class="mat-pill mat-pill--ok">Diese Sitzung</span>
+                                    <span class="mat-item__text"><ms-pill tone="ok" icon="check" text="Diese Sitzung"></ms-pill></span>
                                 }
-                            </td>
-                            <td data-label="Angemeldet">@session.CreatedUtc.ToString("dd.MM.yyyy HH:mm")</td>
-                            <td data-label="Letzter Zugriff">@session.LastSeenUtc.ToString("dd.MM.yyyy HH:mm")</td>
-                            <td data-label="L&#228;uft ab">@session.ExpiresUtc.ToString("dd.MM.yyyy")</td>
-                            <td data-label="Aktionen">
-                                <div class="mat-table__actions">
-                                    <ms-button id="@($"session-{session.Id}-end")" kind="danger" size="sm"
-                                               icon="logout" icon-only="true" label="Abmelden"
-                                               name="sessionId" value="@session.Id"
-                                               confirm="@confirmText"></ms-button>
-                                </div>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </ms-table>
+                                else
+                                {
+                                    <span class="mat-item__text">Zuletzt aktiv @ProfileModel.DescribeMoment(session.LastSeenUtc, now)</span>
+                                }
+                                <span class="mat-item__text">Seit @session.CreatedUtc.ToString("dd.MM.yyyy") · gültig bis @session.ExpiresUtc.ToString("dd.MM.yyyy")</span>
+                            </span>
+                        </div>
+                        <div class="mat-item__aside">
+                            <ms-button id="@($"session-{session.Id}-end")" kind="ghost" size="sm"
+                                       icon="logout" icon-only="true" label="@($"{session.Device} abmelden")"
+                                       name="sessionId" value="@session.Id"
+                                       confirm="@confirmText"></ms-button>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    </ms-form>
 
-            @if (Model.SessionRows.Count == 0)
-            {
-                <ms-empty-state id="sessions-empty" title="Keine Sitzungen"
-                                text="Es sind derzeit keine Sitzungen registriert."
-                                icon="users"></ms-empty-state>
-            }
+    @if (otherSessions > 0)
+    {
+        <ms-card-foot>
+            <ms-button id="sessions-end-others" kind="secondary" icon="logout" form="sessions-form"
+                       label="@(otherSessions == 1 ? "Anderes Gerät abmelden" : $"{otherSessions} andere Geräte abmelden")"
+                       handler="EndOtherSessions" confirm="Alle anderen Sitzungen beenden? Dort musst du dich neu anmelden."></ms-button>
+        </ms-card-foot>
+    }
+</ms-card>
 
-            <ms-button-row id="sessions-buttons">
-                <ms-button id="sessions-end-others" kind="danger" icon="logout"
-                           label="Andere Sitzungen abmelden" handler="EndOtherSessions"
-                           confirm="Alle anderen Sitzungen wirklich beenden?"></ms-button>
-            </ms-button-row>
-        </ms-form>
-    </ms-card>
-
-    <ms-card id="profile-meta" title="Kontodaten" icon="info">
-      <div class="mat-stack">
-        <dl class="mat-kv">
-            <dt>Anzeigename</dt>
-            <dd>@Model.DisplayName</dd>
-            <dt>Rolle</dt>
-            <dd>@roleText</dd>
-            <dt>Passwort</dt>
-            <dd>@(Model.HasPassword ? "gesetzt" : "nicht gesetzt")</dd>
-            <dt>Konto-Kennung</dt>
-            <dd class="mat-muted">@Model.UserToken</dd>
-        </dl>
-        <div class="mat-row">
-            <ms-button id="profile-logout" kind="secondary" icon="logout" label="Abmelden"
-                       type="button" href="/Account/Logout"></ms-button>
-        </div>
-      </div>
-    </ms-card>
-</div>
+<ms-card id="profile-meta" title="Kontodaten" icon="info">
+    <dl class="mat-kv">
+        <dt>Rolle</dt>
+        <dd>@roleText</dd>
+        <dt>Passwort</dt>
+        <dd>@(Model.HasPassword ? "gesetzt" : "nicht gesetzt")</dd>
+        <dt>Konto-Kennung</dt>
+        <dd class="mat-mono mat-muted mat-text-break">@Model.UserToken</dd>
+    </dl>
+    <ms-card-foot>
+        <ms-button id="profile-logout" kind="secondary" icon="logout" label="Abmelden"
+                   type="button" href="/Account/Logout"></ms-button>
+    </ms-card-foot>
+</ms-card>
 
 @section Scripts {
-    <script>
-        (function () {
-            var input = document.getElementById('pf-paypal');
-            var preview = document.getElementById('pf-paypal-preview');
-            if (!input || !preview) {
-                return;
-            }
-
-            var pattern = /^[A-Za-z0-9._-]{1,64}$/;
-
-            function extractHandle(raw) {
-                var value = (raw || '').trim();
-                if (!value || value.indexOf('@@') >= 0) {
-                    return null;
-                }
-
-                var lower = value.toLowerCase();
-                var marker = lower.indexOf('paypal.me/');
-                if (marker >= 0) {
-                    value = value.substring(marker + 10);
-                } else {
-                    marker = lower.indexOf('paypal.com/paypalme/');
-                    if (marker >= 0) {
-                        value = value.substring(marker + 20);
-                    }
-                }
-
-                var cut = value.search(/[?#]/);
-                if (cut >= 0) {
-                    value = value.substring(0, cut);
-                }
-
-                value = value.replace(/^\/+/, '').replace(/\/+$/, '').trim();
-
-                var slash = value.indexOf('/');
-                if (slash >= 0) {
-                    value = value.substring(0, slash);
-                }
-
-                return pattern.test(value) ? value : null;
-            }
-
-            function update() {
-                var handle = extractHandle(input.value);
-                if (handle) {
-                    preview.textContent = 'https://paypal.me/' + handle;
-                    return;
-                }
-
-                if ((input.value || '').indexOf('@@') >= 0) {
-                    preview.textContent = 'E-Mail-Adressen lassen sich nicht als paypal.me-Link darstellen.';
-                    return;
-                }
-
-                preview.textContent = '\u2013';
-            }
-
-            input.addEventListener('input', update);
-            input.addEventListener('change', update);
-            update();
-        })();
-    </script>
+    <script src="~/js/profile.js" asp-append-version="true"></script>
 }

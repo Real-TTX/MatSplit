@@ -47,6 +47,14 @@ public sealed class SettingsModel(
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
+        var previous = await appConfig.GetAsync(cancellationToken);
+
+        // The target size is shown only while photos are compressed; a hidden field is not sent, so the stored value stays.
+        if (!Input.CompressReceipts && !Request.Form.ContainsKey($"{nameof(Input)}.{nameof(InputModel.ReceiptTargetKb)}"))
+        {
+            Input.ReceiptTargetKb = previous.ReceiptTargetKb;
+        }
+
         var config = new AppConfig
         {
             AppName = Input.AppName,
@@ -72,8 +80,6 @@ public sealed class SettingsModel(
             await PrepareLayoutAsync(cancellationToken);
             return Page();
         }
-
-        var previous = await appConfig.GetAsync(cancellationToken);
 
         var result = await appConfig.SaveAsync(config, cancellationToken);
 

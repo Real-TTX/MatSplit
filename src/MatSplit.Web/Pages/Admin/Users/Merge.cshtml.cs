@@ -1,3 +1,4 @@
+using System.Globalization;
 using MatSplit.Web.Data;
 using MatSplit.Web.Services;
 using MatSplit.Web.Ui;
@@ -20,15 +21,32 @@ public sealed class MergeModel(
     AppConfigService appConfig,
     CurrentUserService currentUser) : PageModel
 {
+    /// <summary>Entries per page of the account search (<see cref="OnGetUsersAsync"/>).</summary>
+    public const int SearchPageSize = 20;
+
+    /// <summary>The value of <c>pick</c> with which the source picker asks for accounts (the own account is left out).</summary>
+    public const string PickSource = "source";
+
+    /// <summary>The value of <c>pick</c> with which the target picker asks for accounts.</summary>
+    public const string PickTarget = "target";
+
     [BindProperty(SupportsGet = true)]
     public long? SourceId { get; set; }
 
     [BindProperty(SupportsGet = true)]
     public long? TargetId { get; set; }
 
+    /// <summary>The chosen source as the only option of its picker (the others are searched on the server, FORM-25).</summary>
     public IReadOnlyList<SelectListItem> SourceOptions { get; private set; } = [];
 
+    /// <summary>The chosen target as the only option of its picker.</summary>
     public IReadOnlyList<SelectListItem> TargetOptions { get; private set; } = [];
+
+    /// <summary>The chosen source with its e-mail as description, for the picker.</summary>
+    public IReadOnlyList<MsChoice> SourceChoices { get; private set; } = [];
+
+    /// <summary>The chosen target with its e-mail as description, for the picker.</summary>
+    public IReadOnlyList<MsChoice> TargetChoices { get; private set; } = [];
 
     public MergePreview? Source { get; private set; }
 
@@ -40,9 +58,72 @@ public sealed class MergeModel(
 
     public bool CanMerge => Source is not null && Target is not null && Problem is null;
 
+    /// <summary>The step of the bar: 1 choose the accounts, 2 check the preview (and merge); 3 is the confirmation dialog.</summary>
+    public int Step => CanMerge ? 2 : 1;
+
     public async Task OnGetAsync(CancellationToken cancellationToken)
     {
         await LoadAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// The accounts the pickers offer (FORM-25): GET ?handler=Users&amp;pick=source|target&amp;q=text&amp;page=n answers
+    /// { items: [ { value, name, description } ], more, total }. Only active accounts that were not merged, searched by name
+    /// and e-mail; the source leaves out the own account and the chosen target, the target the chosen source. The merge
+    /// itself checks both again. Administrators only, like the whole folder.
+    /// </summary>
+    public async Task<IActionResult> OnGetUsersAsync(string? q, string? pick, CancellationToken cancellationToken)
+    {
+        var page = MsPaging.ReadPageNumber(Request);
+        var query = db.Users
+            .AsNoTracking()
+            .Where(x => x.UpdateState != UpdateState.Deleted && x.MergedIntoUserId == null);
+
+        if (string.Equals(pick, PickSource, StringComparison.OrdinalIgnoreCase))
+        {
+            var self = currentUser.UserId ?? 0L;
+            var target = TargetId ?? 0L;
+            query = query.Where(x => x.Id != self && x.Id != target);
+        }
+        else if (string.Equals(pick, PickTarget, StringComparison.OrdinalIgnoreCase))
+        {
+            var source = SourceId ?? 0L;
+            query = query.Where(x => x.Id != source);
+        }
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var term = "%" + q.Trim() + "%";
+            query = query.Where(x => EF.Functions.Like(x.DisplayName, term) || (x.Email != null && EF.Functions.Like(x.Email, term)));
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+
+        var found = await query
+            .OrderBy(x => EF.Functions.Collate(x.DisplayName, "NOCASE"))
+            .ThenBy(x => x.Id)
+            .Skip((page - 1) * SearchPageSize)
+            .Take(SearchPageSize)
+            .Select(x => new
+            {
+                x.Id,
+                x.DisplayName,
+                x.Email,
+                x.IsAnonymous,
+                Groups = db.GroupMembers.Count(m => m.UserId == x.Id && m.UpdateState != UpdateState.Deleted)
+            })
+            .ToListAsync(cancellationToken);
+
+        var items = found
+            .Select(x => new
+            {
+                value = x.Id.ToString(CultureInfo.InvariantCulture),
+                name = x.DisplayName,
+                description = Describe(x.Email, x.IsAnonymous, x.Groups)
+            })
+            .ToList();
+
+        return new JsonResult(new { items, more = page * SearchPageSize < total, total });
     }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
@@ -69,16 +150,6 @@ public sealed class MergeModel(
 
     private async Task LoadAsync(CancellationToken cancellationToken)
     {
-        var all = await users.ListAllActiveUsersAsync(cancellationToken);
-
-        SourceOptions = all
-            .Select(x => new SelectListItem(Describe(x.DisplayName, x.Email, x.IsAnonymous), x.Id.ToString(), x.Id == SourceId))
-            .ToList();
-
-        TargetOptions = all
-            .Select(x => new SelectListItem(Describe(x.DisplayName, x.Email, x.IsAnonymous), x.Id.ToString(), x.Id == TargetId))
-            .ToList();
-
         if (SourceId is > 0)
         {
             Source = await BuildPreviewAsync(SourceId.Value, cancellationToken);
@@ -88,6 +159,12 @@ public sealed class MergeModel(
         {
             Target = await BuildPreviewAsync(TargetId.Value, cancellationToken);
         }
+
+        // Only the chosen accounts are in the page; the pickers ask the server for the others.
+        SourceChoices = Choice(Source);
+        TargetChoices = Choice(Target);
+        SourceOptions = Options(Source);
+        TargetOptions = Options(Target);
 
         Problem = ResolveProblem();
 
@@ -99,6 +176,14 @@ public sealed class MergeModel(
             new BreadcrumbItem("Benutzer", "/Admin/Users"),
             new BreadcrumbItem("Zusammenführen"));
     }
+
+    private static IReadOnlyList<MsChoice> Choice(MergePreview? preview) => preview is null
+        ? []
+        : [new MsChoice(preview.UserId.ToString(CultureInfo.InvariantCulture), preview.DisplayName, Describe(preview.Email, preview.IsAnonymous, preview.GroupCount))];
+
+    private static IReadOnlyList<SelectListItem> Options(MergePreview? preview) => preview is null
+        ? []
+        : [new SelectListItem(preview.DisplayName, preview.UserId.ToString(CultureInfo.InvariantCulture), true)];
 
     private string? ResolveProblem()
     {
@@ -134,7 +219,8 @@ public sealed class MergeModel(
     {
         var user = await users.GetByIdAsync(userId, cancellationToken);
 
-        if (user is null)
+        // A merged account is deleted, so GetByIdAsync does not find it; the check stays explicit for the posted ids.
+        if (user is null || user.MergedIntoUserId is not null)
         {
             return null;
         }
@@ -176,14 +262,11 @@ public sealed class MergeModel(
         };
     }
 
-    private static string Describe(string displayName, string? email, bool isAnonymous)
+    /// <summary>The line under a name in the picker: the e-mail or the kind of account, and the number of groups.</summary>
+    private static string Describe(string? email, bool isAnonymous, int groupCount)
     {
-        if (!string.IsNullOrWhiteSpace(email))
-        {
-            return displayName + " (" + email + ")";
-        }
-
-        return isAnonymous ? displayName + " (anonym)" : displayName;
+        var who = !string.IsNullOrWhiteSpace(email) ? email! : isAnonymous ? "Gast ohne Anmeldung" : "Keine E-Mail-Adresse";
+        return who + " · " + groupCount.ToString(CultureInfo.InvariantCulture) + (groupCount == 1 ? " Gruppe" : " Gruppen");
     }
 
     /// <summary>Everything that would move during a merge.</summary>
@@ -213,13 +296,22 @@ public sealed class MergeModel(
 
         public int PaymentCount { get; init; }
 
-        public string RoleLabel => Role switch
-        {
-            UserRole.Admin => "Administrator",
-            UserRole.User => "Benutzer",
-            _ => "Anonym"
-        };
+        public string RoleLabel => IndexModel.RoleText(Role);
 
         public string GroupsText => GroupNames.Count == 0 ? "–" : string.Join(", ", GroupNames);
     }
+}
+
+/// <summary>One account of the merge preview (<c>_MergePreviewCard</c>): what it holds and what happens to it.</summary>
+public sealed record MergePreviewCard(
+    string Id,
+    MergeModel.MergePreview Account,
+    string Subtitle,
+    string Badge,
+    string BadgeTone,
+    string Currency)
+{
+    /// <summary>"1 Ausgabe", "3 Ausgaben".</summary>
+    public static string Count(int count, string one, string many) =>
+        count.ToString(CultureInfo.InvariantCulture) + " " + (count == 1 ? one : many);
 }

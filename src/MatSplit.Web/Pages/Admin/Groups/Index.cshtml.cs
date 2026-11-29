@@ -32,12 +32,28 @@ public sealed class IndexModel(
     /// </summary>
     public int PageNumber { get; private set; } = 1;
 
+    /// <summary>
+    /// The status filter. Nullable: its first option ("Nur aktive Gruppen") posts an empty value, which binds to null
+    /// instead of leaving an error of the model binder at the field.
+    /// </summary>
     [BindProperty(SupportsGet = true)]
-    public bool IncludeDeleted { get; set; }
+    public bool? IncludeDeleted { get; set; }
+
+    /// <summary>The deleted groups are listed too.</summary>
+    public bool ShowDeleted => IncludeDeleted == true;
 
     public PagedResult<GroupRow> Result { get; private set; } = PagedResult<GroupRow>.Empty();
 
+    /// <summary>All groups the list would show without the search ("3 von 12 Gruppen").</summary>
+    public int AllCount { get; private set; }
+
+    /// <summary>A search or a filter narrows the list: an empty result offers to reset them, not to create the first group.</summary>
+    public bool HasToolsInEffect => !string.IsNullOrWhiteSpace(Search) || ShowDeleted;
+
     public IReadOnlyList<SelectListItem> SortOptions { get; private set; } = [];
+
+    /// <summary>The status filter: only active groups (the empty option) or the deleted ones too (includeDeleted=true).</summary>
+    public IReadOnlyList<SelectListItem> DeletedOptions { get; private set; } = [];
 
     public async Task OnGetAsync(CancellationToken cancellationToken)
     {
@@ -75,7 +91,7 @@ public sealed class IndexModel(
             parts.Add("sort=" + Uri.EscapeDataString(Sort));
         }
 
-        if (IncludeDeleted)
+        if (ShowDeleted)
         {
             parts.Add("includeDeleted=true");
         }
@@ -98,7 +114,9 @@ public sealed class IndexModel(
 
         var query = db.Groups.AsNoTracking().AsQueryable();
 
-        if (!IncludeDeleted)
+        var showDeleted = ShowDeleted;
+
+        if (!showDeleted)
         {
             query = query.Where(x => x.UpdateState != UpdateState.Deleted);
         }
@@ -113,13 +131,17 @@ public sealed class IndexModel(
 
         query = Sort switch
         {
-            "name_desc" => query.OrderByDescending(x => x.Name),
+            "name_desc" => query.OrderByDescending(x => EF.Functions.Collate(x.Name, "NOCASE")),
             "created" => query.OrderBy(x => x.CreateDate),
             "created_desc" => query.OrderByDescending(x => x.CreateDate),
-            _ => query.OrderBy(x => x.Name)
+            _ => query.OrderBy(x => EF.Functions.Collate(x.Name, "NOCASE"))
         };
 
         var total = await query.CountAsync(cancellationToken);
+
+        AllCount = HasToolsInEffect
+            ? await db.Groups.CountAsync(x => showDeleted || x.UpdateState != UpdateState.Deleted, cancellationToken)
+            : total;
 
         // Never show an empty page behind the last one (bookmarked page numbers).
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
@@ -152,6 +174,8 @@ public sealed class IndexModel(
         await FillStatisticsAsync(rows, cancellationToken);
 
         Result = new PagedResult<GroupRow>(rows, page, pageSize, total);
+
+        DeletedOptions = [new SelectListItem("Auch gelöschte Gruppen", "true", ShowDeleted)];
 
         var sort = string.IsNullOrWhiteSpace(Sort) ? "name" : Sort;
 
@@ -187,6 +211,14 @@ public sealed class IndexModel(
             .Select(x => new { GroupId = x.Key, Count = x.Count() })
             .ToListAsync(cancellationToken);
 
+        // The people of every group, for the avatars of the row (in the order they joined).
+        var memberNames = await db.GroupMembers
+            .AsNoTracking()
+            .Where(x => ids.Contains(x.GroupId) && x.UpdateState != UpdateState.Deleted)
+            .OrderBy(x => x.Id)
+            .Select(x => new { x.GroupId, DisplayName = x.User!.DisplayName })
+            .ToListAsync(cancellationToken);
+
         var expenses = await db.Expenses
             .AsNoTracking()
             .Where(x => ids.Contains(x.GroupId) && x.UpdateState != UpdateState.Deleted)
@@ -209,6 +241,9 @@ public sealed class IndexModel(
             .ToListAsync(cancellationToken);
 
         var memberLookup = members.ToDictionary(x => x.GroupId, x => x.Count);
+        var memberNameLookup = memberNames
+            .GroupBy(x => x.GroupId)
+            .ToDictionary(x => x.Key, x => x.Select(entry => entry.DisplayName).ToList());
         var expenseLookup = expenses.ToDictionary(x => x.GroupId, x => x);
         var paymentLookup = payments.ToDictionary(x => x.GroupId, x => x);
         var adminLookup = admins
@@ -218,6 +253,11 @@ public sealed class IndexModel(
         foreach (var row in rows)
         {
             row.MemberCount = memberLookup.TryGetValue(row.Id, out var memberCount) ? memberCount : 0;
+
+            if (memberNameLookup.TryGetValue(row.Id, out var names))
+            {
+                row.MemberNames = names;
+            }
 
             if (expenseLookup.TryGetValue(row.Id, out var expense))
             {
@@ -260,6 +300,9 @@ public sealed class IndexModel(
         public IReadOnlyList<string> AdminNames { get; set; } = [];
 
         public int MemberCount { get; set; }
+
+        /// <summary>Display names of the members, for the avatars of the row.</summary>
+        public IReadOnlyList<string> MemberNames { get; set; } = [];
 
         public int ExpenseCount { get; set; }
 

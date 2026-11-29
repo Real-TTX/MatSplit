@@ -12,8 +12,67 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) with two 
 A change that an app can see is written down under **Unreleased** in the pull request that makes it. `node tools/bump.js <patch|minor|major>` turns Unreleased into the next version.
 
 ## [Unreleased]
+### Added
 
-## [0.8.2] - 2026-10-22
+- The colours of two new apps, MatDrive (the drive of the family: files, sharing, versions, WebDAV) and MatOffice (the office suite: Docs, Sheets, Slides, Base): `[data-app="matdrive"]` sets `--mat-app-accent: #8e24aa` (white text on it, 7.0:1) and `[data-app="matoffice"]` sets `--mat-app-accent: #205a8e` (white text on it, 7.2:1; dark text on its dark variant, 4.8:1); both pass AA in light and dark. Nothing to do for the other apps but copy the files.
+
+### Fixed
+
+- With `prefers-reduced-motion: reduce` a long page with many controls was slow to start: the rule of `matui.base.css` set every transition to `.01ms`, which still starts a transition on each change, and the script that sets up sliders, ratings, schedules and carousels measured the page again with each of them (the components page of MatDesign on a phone was busy for 32 s, without reduced motion 5 s). Transitions are `0s` there now (6 s); animations stay at `.01ms`. Nothing to do for an app, unless its own script waits for `transitionend` while the user asks for reduced motion: that event no longer comes then (a transition of 0 s does not run).
+
+## [0.12.0] - 2026-11-01
+### Added
+
+- A wizard for a set-up with several steps (`mat-wizard`, rule `FORM-26`): one wide card (`mat-auth__card mat-auth__card--wide mat-wizard`, 760 px at most) with `mat-wizard__head` (logo, `h1`, a muted line "Step 3 of 5: Contact"), the bar `mat-steps` (unchanged), the step `mat-wizard__step` (`mat-wizard__title` with an accent icon, `mat-wizard__text`, the fields) and the row of buttons `mat-btn-row mat-wizard__actions` (Continue, Skip, Back, a spacer, the way out; on a phone Continue has a line of its own). **One page per step** is plain markup with links and needs no script. **All steps in one page** is `data-wizard` on a `form.mat-form`: the script shows one step at a time (the others are `hidden`, their fields are still posted), marks the bar (`is-done`, `is-active` with `aria-current="step"`, a hidden text for each step), writes "Step n of N: label" into `[data-wizard-status]`, moves the focus to the title of the step that comes up and says the step in a polite live region. Continue (`[data-wizard-next]`) checks the fields of the step like the form check does (`FORM-05`), Back (`[data-wizard-back]`) and Skip (`[data-wizard-skip]`, offered on a step with `data-optional`) check nothing, the last step shows `[data-wizard-submit]` instead of Continue, Enter in a field is Continue, and a send that finds an earlier field wrong shows that step again. `data-label`, `data-start` and a step with an error shown first. New event `mat:wizard-step` (cancelable; `detail.wizard`, `from`, `to`, `direction`), API `MatUi.wizard.init / go / next / back / current`, texts `WZ_TEXT` in English and German (`data-wz-<name>` on `<html>`), `MatUi.refresh` wires added markup. Also `mat-auth__card--wide`, the wide variant of the sign-in card. Nothing to do for existing apps: no existing class or attribute changed.
+
+### Changed
+
+- The check of a form (`FORM-05`) is one function now (`validateFields`) that the submit handler and the wizard share; what it does is unchanged.
+
+## [0.11.0] - 2026-10-31
+### Added
+
+- A compact density (`data-density="compact"` on `<html>`): for a back office with a long menu, many fields and long tables. The menu is 236 px wide, the top bar 52 px, the body type 14 px, the page padding 28 / 24 / 16 px by width; with a mouse the controls are 34 px (large 40 px), a menu row 32 px and the table cells tighter (`--mat-table-pad-y: 9px`, `--mat-table-pad-x: 14px`). A touch screen keeps its 44 px targets (`MOBILE-04`) and the 16 px type of a field (`MOBILE-06`); nothing is under 32 px. Opt-in per app; without the attribute nothing changes. It is the slim mode MatCMS has carried in its own `admin-matui.css` (layer 1), now in the toolkit: an app that copied those rules can delete them and keep the attribute. Described in docs/ADOPTING.md (2b).
+
+## [0.10.0] - 2026-10-30
+### Added
+
+- A strip of key figures (`mat-stats`): a row of compact tiles above a list or on a dashboard, without a card around each. `<div class="mat-stats">` holds `.mat-stat` tiles (a linked tile is `<a class="mat-stat" href>`) with the usual `mat-stat__label` / `__value` / `__delta` and an optional leading `<svg class="mat-icon mat-stat__icon">` (top right of the tile). The tiles share one row while they fit (at least 8.5rem each, so five or six sit side by side on a desktop), are two per row below 600 px (an odd last tile takes the whole row) and one below 340 px (`MOBILE-02`); the label is small, uppercase and spaced, the number `fs-xl` in tabular figures, the padding a third of a card's. A tone `mat-stat--danger | --warning | --success | --info | --accent` tints the tile with the status tint, mixes the status colour into its border, draws a bar at its start and colours the number and the icon; the words still say the state (`COLOR-04`). A linked tile has a hover state and the focus ring. A `.mat-stat` in a card (`.mat-card__body.mat-stat`) is unchanged. Nothing to do for an app but copy the files; a row of stat cards (`mat-grid` of `mat-card > .mat-stat`) that wraps or is too tall can move to it.
+- A select whose options come from the server (`FORM-25`): `data-source-url="/x"` on a `data-picker="select"` asks `GET /x?q=<text>&page=<n>` when the panel opens and as the search text changes (after 250 ms), takes `{ "items": [ { "value", "name", "description"? } ], "more": bool, "total"?: n }` and offers "Show more" for the next page; `data-source-with="customer"` sends the values of those fields of the form along (a list that depends on another choice); the panel says how much of how many it shows, that it is loading, and when it failed (Try again). The options written into the wrapper are the chosen values, so the closed field names them without a request. For accounts, customers, instances: every list that can grow without limit. New texts `loading`, `loadFailed`, `retry`, `showMore`, `shownOf` (`data-pk-*`). Nothing to do for an app but copy the files; a field that lists every entry today should move to it.
+- The colour of a new app, Schulio (the school registration platform; only its administration runs on MatUi): `[data-app="schulio"]` sets `--mat-app-accent: #2d5fb8` (white text on it, 6.1:1, passes AA). Nothing to do for the other apps but copy the files.
+
+## [0.9.3] - 2026-10-25
+### Fixed
+
+- The check for all of a table, a gallery or a list of cards (`data-selectable`, `data-select-all`) acts only on the checks that are **shown and can be chosen**: a row that a filter of the app hid (`hidden` on the row or on an element around it) and a check that is `disabled` (an item in use) are left as they are. It ticked every check before, so with a filter on "select all" also chose the rows nobody saw, and a bulk action (a delete) reached them; a disabled check was ticked too and counted, although a form never sends it. Its own state (ticked, in between) now follows the open checks as well, so it is ticked when everything that is shown is chosen, and the count in the bulk bar is what the form sends: the ticked checks that are not disabled. A list of rows (`.mat-itemlist`) already left hidden rows alone and now skips disabled checks too. Nothing to do for an app but copy the files; an app that unticked the hidden rows after a select-all itself can drop that. One browser check more in run.js.
+
+## [0.9.2] - 2026-10-23
+### Fixed
+
+- A POST form is sent once. A second submit of the same form right after the first is dropped - typically Enter pressed while a complete code field sends itself (`data-submit`), or a double click. The second request reached the server after the first had already done its work; in an app a two-factor sign-in that had just succeeded turned the second request down with a **400** (its antiforgery token was issued before the sign-in), and the user saw an error page although they were signed in. The listener runs after validation and `data-confirm`, so a form they stopped is not held back; a form whose answer does not replace the page (a download, another `target`) can be sent again after 2 s, a page brought back by Back at once; a GET form (a filter) is never held back. Nothing to do for an app but copy the files. One browser check more in run.js.
+
+## [0.9.1] - 2026-10-22
+### Fixed
+
+- A key-and-value list in a narrow card has room for its values again (`mat-kv`): 0.9.0 gave every label a `min-width` of 200 px, so in a card of 250 px (a side panel, a two-column grid on a tablet) the value got 33 px and broke after every few letters. The label column is now `minmax(min(200px, 40%), max-content)` and the value column `minmax(40%, 1fr)`: 200 px in a normal list as before, 40 % of a narrow one, growing with a long label while the value keeps at least 40 % (a longer label still wraps). Nothing to do for an app but copy the files.
+- The busy ring of a button (`.mat-btn.is-loading`) takes the colour that stands on the button: the colour on the accent on a primary button, the colour on the danger colour on a solid danger button, the danger text colour on a danger button and the muted text colour on every other (secondary, ghost). It was the colour on the accent everywhere, so on a secondary button it was white on white and the button looked dead while it worked. An app that set `--mat-on-accent` on its light buttons for this can drop those lines.
+- A table that fills a card no longer draws a doubled edge: a `.mat-table-wrap` straight under a `.mat-card` (or alone in the body of a `.mat-card--flush`) drops its own border, radius, shadow and background - the card is its frame - and its last row keeps inside the card's round corners. Nothing to do for an app.
+- A visually hidden element far down a long page no longer makes the document taller (`SHELL-07`): `.mat-main` is `position: relative`, so a `.mat-sr-only` caption or a table head hidden on a phone is placed inside the content, not against the document. Since 0.9.0 the taller document could not be scrolled by hand, but focusing such an element (or searching the page) still scrolled it and slid the whole app out of the window - measured in an app: a hidden table caption moved it by 1227 px. Menus, pickers and dialogs are `position: fixed` and are not affected. One browser check more in run.js.
+
+### Changed
+
+- A grid of key figures keeps two columns on a phone (`MOBILE-02`): a `.mat-grid` whose items are `.mat-stat`, or cards whose body is a `.mat-stat`, has two columns below 600 px and one only below 340 px. Before, `mat-grid--2/3/4` went to one column, and a row of key figures became a long column of mostly empty cards. Nothing to do for an app; a grid that should stay one column on a phone is not a grid of figures.
+
+## [0.9.0] - 2026-10-22
+### Added
+
+- A new icon in the sprite, `list-checks` (two checks, each with a line beside it): the glyph of the MatDo logo, the short checklist of its new app icon (`IDENT-03`, one glyph per app logo, like `whale` for MatDock). `<svg class="mat-icon"><use href="#mat-i-list-checks"></use></svg>`. Nothing to do for an app but copy the files; `check-square` stays.
+
+### Changed
+
+- The colour of MatDo: `[data-app="matdo"]` sets `--mat-app-accent: #d03d33` (it was the purple `#8300bc`), the red of the rewritten task app and of its new logo; white text on it reaches 4.78:1 (AA). The registry of this site writes the name MatDo and draws its logo with `list-checks`. MatDo takes it with its next copy of the toolkit; the other apps have nothing to do but copy the files.
+- A long label in a key-and-value list no longer runs over its value (`mat-kv`): the label column was capped at 200 px and the label did not wrap, so a label such as a Docker option name (`com.docker.compose.project.working_dir`) lay on top of the value. The column is now at least 200 px (as it was in effect) and grows with the longest label up to 60 % of the list, and a label that is longer still wraps (`overflow-wrap: anywhere`). Lists with short labels look as before; on a phone the label stays above the value. Nothing to do for an app but copy the files.
+
 ### Fixed
 
 - The document of a page with the shell no longer scrolls (`SHELL-07`): `html` and `body` around `body > .mat-app` get `height: 100%`, `overflow: hidden` and `overscroll-behavior: none`, and `.mat-nav` gets `overscroll-behavior: contain`. Before, a wheel over a part of the shell that does not scroll itself (the foot of the menu with the user) was handed on to the document, and when the document was a pixel higher than the window (rounding at a zoom, a popover, a toast, a touchpad) the whole app slid out of the window. The content and the menu list scroll as before; a page without the shell (sign-in, `.mat-auth`) still scrolls. Nothing to do for an app but copy the files; an app that locked the document in its own CSS can drop those lines.

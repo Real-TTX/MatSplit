@@ -1,83 +1,68 @@
 @model MatSplit.Web.Pages.Groups.Expenses.ReceiptPreviewModel
 @*
-    Receipt card of the expense edit page: upload form (camera capable) plus the
-    list of stored receipts. The images are streamed by the authorized endpoint
-    /receipts/{id}, never directly from the file system.
+    The receipt card of a saved expense, inside the form of the expense (one form, no nested forms): the stored receipts as a
+    gallery of tiles, then the upload. "Beleg hochladen" and the delete buttons send the form to their own handler
+    (formaction, without the check of the fields); Speichern takes a chosen photo along as well. The images are streamed by the
+    authorized endpoint /receipts/{id}, never directly from the file system.
 *@
 
-<ms-card id="receipt-card" title="Belege" subtitle="Fotos und PDF-Belege dieser Ausgabe" icon="receipt">
-
-    <ms-form id="receipt-upload-form" action="@Model.UploadUrl" has-files="true" validation-summary="none">
-        <ms-field id="rc-file" name="Receipt" type="file" label="Beleg aufnehmen oder auswählen"
-                  accept="image/*,application/pdf" capture="environment" full-width="true" paste="true"
-                  max-size="@($"{Model.MaxReceiptSizeMb}MB")" data-ms-receipt="true"
-                  hint="Fotos werden vor dem Upload auf maximal 1600 Pixel verkleinert."></ms-field>
-        <ms-button id="rc-upload" kind="primary" icon="upload" label="Beleg hochladen"></ms-button>
-    </ms-form>
-
-    @if (Model.Receipts.Count == 0)
-    {
-        <ms-empty-state id="rc-empty" title="Noch kein Beleg"
-                        text="Fotografiere den Kassenzettel direkt mit dem Handy, damit die Ausgabe belegt ist."
-                        icon="camera"></ms-empty-state>
-    }
-    else
-    {
-        <ms-table id="rc-table" caption="Belege dieser Ausgabe" dense="true">
-            <thead>
-                <tr>
-                    <th scope="col">Vorschau</th>
-                    <th scope="col">Datei</th>
-                    <th scope="col" class="mat-num">Gr&#246;&#223;e</th>
-                    <th scope="col">Hochgeladen</th>
-                    <th scope="col"><span class="mat-sr-only">Aktionen</span></th>
-                </tr>
-            </thead>
-            <tbody>
+<ms-card id="receipt-card" title="Belege" icon="receipt"
+         subtitle="@(Model.Receipts.Count == 0 ? "Noch kein Beleg zu dieser Ausgabe." : Model.Receipts.Count == 1 ? "1 Foto oder PDF" : $"{Model.Receipts.Count} Fotos oder PDFs")">
+    <div class="mat-stack">
+        @if (Model.Receipts.Count > 0)
+        {
+            <ul class="mat-gallery ef-gallery" id="rc-gallery" aria-label="Belege dieser Ausgabe">
                 @foreach (var receipt in Model.Receipts)
                 {
-                    <tr>
-                        <td data-label="Vorschau">
-                            @if (MatSplit.Web.Pages.Groups.Expenses.ReceiptPreviewModel.IsImage(receipt))
+                    var url = $"/receipts/{receipt.Id}";
+                    var isImage = MatSplit.Web.Pages.Groups.Expenses.ReceiptPreviewModel.IsImage(receipt);
+                    var size = MatSplit.Web.Pages.Groups.Expenses.ReceiptPreviewModel.FormatSize(receipt.FileSizeBytes);
+                    var added = receipt.CreateDate.ToLocalTime();
+
+                    @* The name opens the receipt (one stop of the Tab key); the picture is the same link for the pointer. *@
+                    <li class="mat-tile ef-receipt" id="@($"rc-{receipt.Id}")">
+                        <a class="mat-tile__media" href="@url" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">
+                            @if (isImage)
                             {
-                                <a href="@($"/receipts/{receipt.Id}")" target="_blank" rel="noopener">
-                                    <img src="@($"/receipts/{receipt.Id}")" alt="@receipt.FileName"
-                                         width="96" loading="lazy" decoding="async" />
-                                </a>
+                                <img src="@url" alt="" loading="lazy" decoding="async" />
                             }
                             else
                             {
-                                <ms-icon name="receipt" label="PDF-Beleg"></ms-icon>
+                                <ms-icon name="file-text"></ms-icon>
                             }
-                        </td>
-                        <td data-label="Datei">
-                            <a href="@($"/receipts/{receipt.Id}")" target="_blank" rel="noopener">@receipt.FileName</a>
-                        </td>
-                        <td data-label="Gr&#246;&#223;e" class="mat-num">
-                            @MatSplit.Web.Pages.Groups.Expenses.ReceiptPreviewModel.FormatSize(receipt.FileSizeBytes)
-                        </td>
-                        <td data-label="Hochgeladen">@receipt.CreateDate.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
-                        <td data-label="Aktionen">
-                            <div class="mat-table__actions">
-                                <ms-button id="@($"rc-{receipt.Id}-open")" kind="ghost" size="sm" icon="forward"
-                                           icon-only="true" label="Beleg öffnen"
-                                           href="@($"/receipts/{receipt.Id}")" target="_blank"></ms-button>
+                        </a>
+                        <div class="ef-receipt__foot">
+                            <span class="mat-tile__body">
+                                <a class="mat-tile__title" href="@url" target="_blank" rel="noopener"
+                                   title="@($"{receipt.FileName} öffnen")">@receipt.FileName</a>
+                                <span class="mat-tile__meta">@(isImage ? "Foto" : "PDF"), @size</span>
+                                <span class="mat-tile__meta"><time datetime="@added.ToString("yyyy-MM-ddTHH:mm")">@added.ToString("dd.MM.yyyy")</time></span>
+                            </span>
+                            <span class="ef-receipt__actions">
                                 @if (Model.CanDelete(receipt))
                                 {
-                                    <ms-form id="@($"rc-{receipt.Id}-form")" action="@Model.DeleteUrl"
-                                             validation-summary="none">
-                                        <ms-field id="@($"rc-{receipt.Id}-id")" name="receiptId" type="hidden"
-                                                  value="@receipt.Id"></ms-field>
-                                        <ms-button id="@($"rc-{receipt.Id}-delete")" kind="danger" size="sm"
-                                                   icon="trash" icon-only="true" label="Beleg löschen"
-                                                   confirm="Beleg wirklich löschen?"></ms-button>
-                                    </ms-form>
+                                    <ms-button id="@($"rc-{receipt.Id}-delete")" kind="danger" size="sm" icon="trash"
+                                               icon-only="true" label="Beleg löschen"
+                                               name="receiptId" value="@receipt.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                               form-action="@Model.DeleteUrl"
+                                               confirm="@($"Beleg „{receipt.FileName}“ wirklich löschen?")"></ms-button>
                                 }
-                            </div>
-                        </td>
-                    </tr>
+                            </span>
+                        </div>
+                    </li>
                 }
-            </tbody>
-        </ms-table>
-    }
+            </ul>
+        }
+
+        <ms-field id="rc-file" name="Receipt" type="file"
+                  label="@(Model.Receipts.Count == 0 ? "Beleg hinzufügen" : "Weiteren Beleg hinzufügen")"
+                  accept="image/*,application/pdf" capture="environment" paste="true" class="mat-upload--compact"
+                  max-size="@($"{Model.MaxReceiptSizeMb}MB")" data-ms-receipt="true" data-ms-receipt-submit="rc-upload-row"
+                  hint="Foto oder PDF. Fotos werden vor dem Hochladen verkleinert."></ms-field>
+        @* Shown by receipt-capture.js once a file is chosen; Speichern takes the file along as well. *@
+        <div class="mat-row" id="rc-upload-row">
+            <ms-button id="rc-upload" kind="secondary" icon="upload" label="Beleg hochladen"
+                       form-action="@Model.UploadUrl"></ms-button>
+        </div>
+    </div>
 </ms-card>

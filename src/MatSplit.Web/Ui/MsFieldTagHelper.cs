@@ -18,6 +18,24 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
     private readonly IHtmlGenerator _generator;
     private string? _toolbarFormId;
 
+    /// <summary>The control stands in an input group (addon, currency, copy button): the group carries the size then.</summary>
+    private bool _grouped;
+
+    /// <summary>The element a bare field puts its class and attributes on when it is not the outermost one (the box of a checkbox).</summary>
+    private TagBuilder? _bareRoot;
+
+    /// <summary>The server refused the value of the field: the control is aria-invalid, as MatUi marks a field it refuses.</summary>
+    private bool _invalid;
+
+    /// <summary>The control has the focus when the page loads (autofocus): the first field with an error, else the one that asks for it.</summary>
+    private bool _autofocus;
+
+    /// <summary>The messages of the page for the rules of the control (data-msg-required ...): MatUi reads them from the control.</summary>
+    private readonly Dictionary<string, string> _messages = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The key in the items of the request under which the first field with an error claimed the focus of the page.</summary>
+    private static readonly object FocusClaim = new();
+
     public MsFieldTagHelper(IHtmlGenerator generator) => _generator = generator;
 
     protected override string ControlName => "field";
@@ -30,9 +48,9 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
     public string? Name { get; set; }
 
     /// <summary>
-    /// text, textarea, select, checkbox, file, money, number, date, datetime,
+    /// text, textarea, select, checkbox, switch, radio, choices, file, money, number, date, datetime,
     /// time, email, password, tel, url, search, color, hidden or static. MatUi draws the controls:
-    /// date and time are pickers, number a stepper, file an upload, password has the eye.
+    /// date and time are pickers, number a stepper, file an upload, password has the eye, choices are cards to choose from.
     /// </summary>
     public string Type { get; set; } = "text";
 
@@ -85,12 +103,72 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
 
     public int Rows { get; set; } = 4;
 
-    /// <summary>Options for type="select".</summary>
+    /// <summary>Options for type="select", "radio" and "choices".</summary>
     public IEnumerable<SelectListItem>? Items { get; set; }
 
-    /// <summary>Placeholder option for type="select".</summary>
+    /// <summary>The same as <see cref="Items"/>, under the name of the select tag helper of ASP.NET.</summary>
+    [HtmlAttributeName("asp-items")]
+    public IEnumerable<SelectListItem>? AspItems { get; set; }
+
+    /// <summary>
+    /// Options with a line of explanation and an icon for type="choices" and "radio", and for a picker select (the hint is
+    /// the description of an option). Wins over <see cref="Items"/>.
+    /// </summary>
+    public IEnumerable<MsChoice>? Choices { get; set; }
+
+    /// <summary>Placeholder option for type="select"; the placeholder of a picker select.</summary>
     [HtmlAttributeName("option-label")]
     public string? OptionLabel { get; set; }
+
+    /// <summary>type="radio": the radios in one line (<c>mat-checks--inline</c>), for two or three short choices.</summary>
+    public bool Inline { get; set; }
+
+    /// <summary>sm or lg: a small field for a toolbar or a row, a large one for the main field of a page (the amount).</summary>
+    public string? Size { get; set; }
+
+    /// <summary>
+    /// A button "Kopieren" attached to the field (<c>data-copy</c>), for a value that is shown to be copied: a link, a key.
+    /// For type="static" the value is drawn as a read-only field; use it with readonly on a text field that is posted.
+    /// </summary>
+    public bool Copy { get; set; }
+
+    /// <summary>Caption of the copy button.</summary>
+    [HtmlAttributeName("copy-label")]
+    public string CopyLabel { get; set; } = "Kopieren";
+
+    /// <summary>The value in the mono font (a key, a link, a code).</summary>
+    public bool Mono { get; set; }
+
+    /// <summary>
+    /// type="select" drawn as the picker of MatUi (FORM-15, <c>data-picker="select"</c>): options with a description and a
+    /// picture (<see cref="Choices"/>), a search with <see cref="Search"/>.
+    /// </summary>
+    public bool Picker { get; set; }
+
+    /// <summary>
+    /// type="select": the options are searched on the server (FORM-25, <c>data-source-url</c>): the script asks
+    /// GET url?q=text&amp;page=n and the answer is { items: [ { value, name, description } ], more, total }. The markup carries
+    /// only the chosen option, so pass the chosen one in <see cref="Items"/> or <see cref="Choices"/>. Implies <see cref="Picker"/>.
+    /// </summary>
+    [HtmlAttributeName("source-url")]
+    public string? SourceUrl { get; set; }
+
+    /// <summary>With <see cref="SourceUrl"/>: names of other fields of the form that are sent along (<c>data-source-with</c>).</summary>
+    [HtmlAttributeName("source-with")]
+    public string? SourceWith { get; set; }
+
+    /// <summary>A picker select with a search field in its panel (<c>data-search</c>), for more than about ten options.</summary>
+    public bool Search { get; set; }
+
+    /// <summary>A picker (select, date, time) with a button that clears it; by default when the field is not required.</summary>
+    public bool? Clearable { get; set; }
+
+    /// <summary>
+    /// Only the control, without the field around it (no label above, no hint, no line for the message): for a field in a
+    /// row of a list (<c>mat-item--field</c>). The label is kept for screen readers (a hidden label, or the aria-label of a
+    /// checkbox); class and further attributes go onto the control.
+    /// </summary>
+    public bool Bare { get; set; }
 
     /// <summary>Accept filter for type="file", e.g. image/*.</summary>
     public string? Accept { get; set; }
@@ -150,6 +228,12 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
         // In a toolbar the field belongs to the GET form of the bar and is placed by the toolbar.
         var toolbar = context.Items.TryGetValue(typeof(MsToolbarContext), out var rawToolbar) ? rawToolbar as MsToolbarContext : null;
         _toolbarFormId = toolbar?.FormId;
+        Items ??= AspItems;
+
+        if (type is "select" && !string.IsNullOrWhiteSpace(SourceUrl))
+        {
+            Picker = true;
+        }
 
         output.TagName = null;
 
@@ -161,14 +245,23 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
 
         var fieldName = For?.Name ?? name;
         var modelError = ModelError(fieldName);
+        var isGroup = type is "choices" or "radio";
+        var isStatic = string.Equals(type, "static", StringComparison.Ordinal);
+        TakeMessages(output);
 
-        var wrapper = new TagBuilder("div");
+        // FORM-24 / A11Y-04: a value the server refused is marked at the control, and the first such field has the focus.
+        _invalid = modelError is not null && !isStatic;
+        _autofocus = ResolveAutofocus(toolbar is null && !Disabled && !ReadOnly);
+
+        // A group of radios is a fieldset whose legend names it (a screen reader says the legend with every choice).
+        var wrapper = new TagBuilder(isGroup ? "fieldset" : "div");
         wrapper.Attributes["id"] = id + "-field";
         wrapper.AddCssClass(MsHtml.Classes(
             "mat-field",
+            isGroup ? "mat-fieldset" : null,
             FullWidth ? "mat-field--full" : null,
             modelError is null ? null : "is-invalid",
-            CssClass));
+            Bare ? null : CssClass));
 
         if (!string.IsNullOrWhiteSpace(DependsOn))
         {
@@ -178,32 +271,40 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
             wrapper.Attributes["hidden"] = "hidden";
         }
 
-        var isCheckbox = string.Equals(type, "checkbox", StringComparison.Ordinal);
-        var isStatic = string.Equals(type, "static", StringComparison.Ordinal);
+        var isCheckbox = type is "checkbox" or "switch";
         var labelText = ResolveLabel();
+
+        // The summary of the form links a message of the server to the control it is about.
+        if (!isStatic && context.Items.TryGetValue(typeof(MsFormContext), out var rawForm) && rawForm is MsFormContext form)
+        {
+            form.Fields.TryAdd(fieldName, new MsFormField(ControlId(id, type), labelText));
+        }
 
         // A non nullable bool is "required" for the model binder, but a cleared
         // checkbox is a perfectly valid value - never mark it with an asterisk.
         var showRequiredMarker = Required || (!isCheckbox && !Optional && For?.Metadata.IsRequired == true);
 
-        if (!isCheckbox && !string.IsNullOrWhiteSpace(labelText))
+        if (isGroup && !string.IsNullOrWhiteSpace(labelText))
+        {
+            wrapper.InnerHtml.AppendHtml(BuildLegend(id, labelText!, showRequiredMarker));
+        }
+        else if (!isCheckbox && !isGroup && !Bare && !string.IsNullOrWhiteSpace(labelText))
         {
             wrapper.InnerHtml.AppendHtml(BuildLabel(id, labelText!, showRequiredMarker));
         }
 
-        var input = BuildInput(id, name, type, children, labelText, showRequiredMarker);
-
         // The stepper of a number shows its unit itself (data-unit), it is never put into an input group.
         var suffix = string.Equals(type, "number", StringComparison.Ordinal) ? null : ResolveSuffix(type);
+        var copy = Copy && CanCopy(type);
+        _grouped = !isGroup && !isCheckbox && (!string.IsNullOrWhiteSpace(Prefix) || !string.IsNullOrWhiteSpace(suffix) || copy);
 
-        if (string.IsNullOrWhiteSpace(Prefix) && string.IsNullOrWhiteSpace(suffix))
-        {
-            wrapper.InnerHtml.AppendHtml(input);
-        }
-        else
+        var input = BuildInput(id, name, type, children, labelText, showRequiredMarker);
+        IHtmlContent control = input;
+
+        if (_grouped)
         {
             var group = new TagBuilder("div");
-            group.AddCssClass("mat-input-group");
+            group.AddCssClass(MsHtml.Classes("mat-input-group", SizeName() is { } size ? "mat-input-group--" + size : null));
 
             if (!string.IsNullOrWhiteSpace(Prefix))
             {
@@ -217,8 +318,21 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
                 group.InnerHtml.AppendHtml(Addon(suffix!));
             }
 
-            wrapper.InnerHtml.AppendHtml(group);
+            if (copy)
+            {
+                group.InnerHtml.AppendHtml(CopyButton(id));
+            }
+
+            control = group;
         }
+
+        if (Bare)
+        {
+            output.Content.SetHtmlContent(BuildBare(output, id, type, labelText, control));
+            return;
+        }
+
+        wrapper.InnerHtml.AppendHtml(control);
 
         if (!string.IsNullOrWhiteSpace(Hint))
         {
@@ -257,6 +371,93 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
         output.Content.SetHtmlContent(wrapper);
     }
 
+    /// <summary>sm or lg, null for the default size.</summary>
+    private string? SizeName() => Size?.Trim().ToLowerInvariant() switch
+    {
+        null or "" or "md" => null,
+        "sm" => "sm",
+        "lg" => "lg",
+        var other => throw new InvalidOperationException($"ms-field: size=\"{other}\" is not a MatUi field size (sm, lg).")
+    };
+
+    /// <summary>A value that is a line of text can get a copy button; a choice, a picker or a file cannot.</summary>
+    private static bool CanCopy(string type) => type is "text" or "static" or "url" or "email" or "tel" or "search" or "money";
+
+    /// <summary>The button of an input group that copies the field (<c>data-copy="#id"</c>); MatUi says "Kopiert" in its tip.</summary>
+    private TagBuilder CopyButton(string id)
+    {
+        var button = new TagBuilder("button");
+        button.AddCssClass("mat-btn mat-btn--secondary");
+        button.Attributes["type"] = "button";
+        button.Attributes["id"] = id + "-copy";
+        button.Attributes["data-copy"] = "#" + id;
+        button.InnerHtml.AppendHtml(MsHtml.Icon("copy"));
+
+        var caption = new TagBuilder("span");
+        caption.InnerHtml.Append(CopyLabel);
+        button.InnerHtml.AppendHtml(caption);
+        return button;
+    }
+
+    /// <summary>
+    /// The control without its field (bare): a hidden label for screen readers and the summary of the form, then the control.
+    /// A checkbox takes its name as aria-label (it usually sits in a row that is its label). Class, depends-on and the
+    /// further attributes go onto the control.
+    /// </summary>
+    private IHtmlContent BuildBare(TagHelperOutput output, string id, string type, string? labelText, IHtmlContent control)
+    {
+        var content = new HtmlContentBuilder();
+        var root = _bareRoot ?? control as TagBuilder;
+
+        if (root is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(CssClass))
+            {
+                root.AddCssClass(CssClass);
+            }
+
+            if (!string.IsNullOrWhiteSpace(DependsOn))
+            {
+                root.Attributes["data-show-if"] = DependsOn!;
+                root.Attributes["data-show-value"] = DependsValue ?? "*";
+            }
+
+            MsHtml.CopyAttributes(output, root);
+        }
+
+        if (type is not ("checkbox" or "switch" or "choices" or "radio") && !string.IsNullOrWhiteSpace(labelText))
+        {
+            var label = new TagBuilder("label");
+            label.AddCssClass("mat-sr-only");
+            label.Attributes["for"] = id;
+            label.InnerHtml.Append(labelText!);
+            content.AppendHtml(label);
+        }
+
+        content.AppendHtml(control);
+        return content;
+    }
+
+    /// <summary>The legend of a group of radios or choice cards (<c>legend.mat-legend</c>).</summary>
+    private static TagBuilder BuildLegend(string id, string text, bool required)
+    {
+        var legend = new TagBuilder("legend");
+        legend.AddCssClass("mat-legend");
+        legend.Attributes["id"] = id + "-legend";
+        legend.InnerHtml.Append(text);
+
+        if (required)
+        {
+            // The toolkit colours the star of a mat-label only; the legend takes the same colour from the utility.
+            var marker = RequiredMarker();
+            marker.AddCssClass("mat-text-danger");
+            legend.InnerHtml.Append(" ");
+            legend.InnerHtml.AppendHtml(marker);
+        }
+
+        return legend;
+    }
+
     private static TagBuilder Addon(string text)
     {
         var addon = new TagBuilder("span");
@@ -285,6 +486,65 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
         return entry.Errors
             .Select(error => error.ErrorMessage)
             .FirstOrDefault(message => !string.IsNullOrWhiteSpace(message));
+    }
+
+    /// <summary>
+    /// The messages a page gives for the rules of the control (<c>data-msg-required="Bitte das Ziel wählen."</c> on the
+    /// ms-field) belong to the control, where MatUi reads them; they win over the messages of the model.
+    /// </summary>
+    private void TakeMessages(TagHelperOutput output)
+    {
+        foreach (var attribute in output.Attributes.Where(static a => a.Name.StartsWith("data-msg-", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            _messages[attribute.Name] = attribute.Value switch
+            {
+                null => string.Empty,
+                string text => text,
+                IHtmlContent html => System.Net.WebUtility.HtmlDecode(MsHtml.Render(html)),
+                var other => other.ToString() ?? string.Empty
+            };
+            output.Attributes.Remove(attribute);
+        }
+    }
+
+    /// <summary>
+    /// After a refused post the first field with an error has the focus (FORM-24: the browser gives autofocus once per page,
+    /// before any script). A field that asks for the focus itself (<see cref="Autofocus"/>) gives it up while the page shows
+    /// errors of fields, so the focus is not taken from the first wrong field.
+    /// </summary>
+    private bool ResolveAutofocus(bool canFocus)
+    {
+        if (!canFocus)
+        {
+            return false;
+        }
+
+        var items = ViewContext.HttpContext.Items;
+
+        if (_invalid)
+        {
+            if (items.ContainsKey(FocusClaim))
+            {
+                return false;
+            }
+
+            items[FocusClaim] = true;
+            return true;
+        }
+
+        return Autofocus && !ViewContext.ViewData.ModelState.Any(static entry => !string.IsNullOrEmpty(entry.Key) && entry.Value is { Errors.Count: > 0 });
+    }
+
+    /// <summary>The control a link of the summary leads to: the field itself, or the first radio of a group.</summary>
+    private string ControlId(string id, string type)
+    {
+        if (type is not ("choices" or "radio"))
+        {
+            return id;
+        }
+
+        var first = Options().FirstOrDefault();
+        return first is null ? id : id + "-" + MsControlIds.Slug(first.Value, "0");
     }
 
     private string ResolveName(string id)
@@ -366,6 +626,27 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
 
     private IHtmlContent BuildInput(string id, string name, string type, TagHelperContent children, string? labelText, bool required)
     {
+        if (string.Equals(type, "static", StringComparison.Ordinal) && _grouped)
+        {
+            // A value to copy is a read-only field: it can be selected, and the copy button reads it. It is not posted.
+            var shown = new TagBuilder("input")
+            {
+                TagRenderMode = TagRenderMode.SelfClosing
+            };
+            shown.AddCssClass(MsHtml.Classes("mat-input", Mono ? "mat-mono" : null));
+            shown.Attributes["id"] = id;
+            shown.Attributes["type"] = "text";
+            shown.Attributes["readonly"] = "readonly";
+            shown.Attributes["value"] = Value ?? ModelText() ?? System.Net.WebUtility.HtmlDecode(children.GetContent().Trim());
+
+            if (!string.IsNullOrWhiteSpace(Hint))
+            {
+                shown.Attributes["aria-describedby"] = id + "-hint";
+            }
+
+            return shown;
+        }
+
         if (string.Equals(type, "static", StringComparison.Ordinal))
         {
             var stat = new TagBuilder("p");
@@ -391,9 +672,24 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
             return BuildCheckbox(id, name, labelText, required, attributes);
         }
 
+        if (string.Equals(type, "switch", StringComparison.Ordinal))
+        {
+            return BuildSwitch(id, name, labelText, attributes);
+        }
+
+        if (type is "choices" or "radio")
+        {
+            return BuildChoiceGroup(id, name, type, attributes);
+        }
+
         if (string.Equals(type, "textarea", StringComparison.Ordinal))
         {
             return NativeValidation(BuildTextArea(name, attributes), Optional);
+        }
+
+        if (string.Equals(type, "select", StringComparison.Ordinal) && Picker)
+        {
+            return BuildPickerSelect(name, required, attributes);
         }
 
         if (string.Equals(type, "select", StringComparison.Ordinal))
@@ -425,7 +721,7 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
     private TagBuilder BuildPicker(string type, IHtmlContent input, bool required)
     {
         var picker = new TagBuilder("div");
-        picker.AddCssClass("mat-picker");
+        picker.AddCssClass(MsHtml.Classes("mat-picker", SizeName() is { } size ? "mat-picker--" + size : null));
         picker.Attributes["data-picker"] = type;
 
         if (!string.IsNullOrWhiteSpace(Placeholder))
@@ -433,7 +729,7 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
             picker.Attributes["data-placeholder"] = Placeholder!;
         }
 
-        if (!required && !ReadOnly && !Disabled)
+        if (Clearable ?? (!required && !ReadOnly && !Disabled))
         {
             picker.Attributes["data-clearable"] = "data-clearable";
         }
@@ -529,14 +825,17 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
 
     private Dictionary<string, object> BuildAttributes(string id, string type)
     {
+        // A size class goes on the input itself unless an input group or a picker wrapper carries it.
+        var size = _grouped ? null : SizeName();
         var cssClass = type switch
         {
-            "checkbox" => string.Empty,
-            "select" => "mat-select",
+            "checkbox" or "switch" or "choices" or "radio" => string.Empty,
+            "select" when Picker => "mat-picker__input",
+            "select" => MsHtml.Classes("mat-select", size is null ? null : "mat-select--" + size),
             "textarea" => "mat-textarea",
             "date" or "time" => "mat-picker__input",
             "file" => "mat-upload__input",
-            _ => "mat-input"
+            _ => MsHtml.Classes("mat-input", size is null ? null : "mat-input--" + size, Mono ? "mat-mono" : null)
         };
 
         var attributes = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
@@ -574,9 +873,19 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
             attributes["disabled"] = "disabled";
         }
 
-        if (Autofocus)
+        if (_autofocus)
         {
             attributes["autofocus"] = "autofocus";
+        }
+
+        if (_invalid)
+        {
+            attributes["aria-invalid"] = "true";
+        }
+
+        foreach (var (key, message) in _messages)
+        {
+            attributes[key] = message;
         }
 
         if (!string.IsNullOrWhiteSpace(Autocomplete))
@@ -590,7 +899,7 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
         }
 
         // A picker reads its limits from the wrapper (data-min / data-max), its input is a text field.
-        var isPicker = type is "date" or "time";
+        var isPicker = type is "date" or "time" || (Picker && string.Equals(type, "select", StringComparison.Ordinal));
 
         if (isPicker)
         {
@@ -614,12 +923,13 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
 
         var describedBy = new List<string>();
 
-        if (!string.IsNullOrWhiteSpace(Hint))
+        // A bare control has neither the hint nor the line for the message.
+        if (!Bare && !string.IsNullOrWhiteSpace(Hint))
         {
             describedBy.Add(id + "-hint");
         }
 
-        if (!NoValidation)
+        if (!Bare && !NoValidation)
         {
             describedBy.Add(id + "-error");
         }
@@ -804,12 +1114,9 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
         return input;
     }
 
-    private IHtmlContent BuildCheckbox(string id, string name, string? labelText, bool required, Dictionary<string, object> attributes)
+    /// <summary>The checkbox and the hidden "false" that is posted when it is cleared.</summary>
+    private (IHtmlContent Box, IHtmlContent Fallback) CheckboxInputs(string name, Dictionary<string, object> attributes)
     {
-        var wrapper = new TagBuilder("label");
-        wrapper.AddCssClass("mat-check");
-        wrapper.Attributes["for"] = id;
-
         if (For is not null)
         {
             var box = _generator.GenerateCheckBox(ViewContext, For.ModelExplorer, For.Name, null, attributes);
@@ -817,37 +1124,373 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
 
             DropRequiredValidation(box);
             DropRequiredValidation(hidden);
+            return (box, hidden);
+        }
 
-            wrapper.InnerHtml.AppendHtml(box);
-            wrapper.InnerHtml.AppendHtml(hidden);
+        var input = new TagBuilder("input")
+        {
+            TagRenderMode = TagRenderMode.SelfClosing
+        };
+        Apply(input, attributes);
+        input.Attributes["type"] = "checkbox";
+        input.Attributes["name"] = name;
+        input.Attributes["value"] = "true";
+
+        if (IsChecked || string.Equals(Value, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            input.Attributes["checked"] = "checked";
+        }
+
+        var fallback = new TagBuilder("input")
+        {
+            TagRenderMode = TagRenderMode.SelfClosing
+        };
+        fallback.Attributes["type"] = "hidden";
+        fallback.Attributes["name"] = name;
+        fallback.Attributes["value"] = "false";
+        return (input, fallback);
+    }
+
+    /// <summary>
+    /// A switch (<c>label.mat-switch</c>): on or off, with the track right after the box (the toolkit draws the knob from
+    /// <c>input:checked + .mat-switch__track</c>) and the hidden "false" at the end.
+    /// </summary>
+    private IHtmlContent BuildSwitch(string id, string name, string? labelText, Dictionary<string, object> attributes)
+    {
+        var (box, fallback) = CheckboxInputs(name, attributes);
+
+        var wrapper = new TagBuilder("label");
+        wrapper.AddCssClass("mat-switch");
+        wrapper.Attributes["for"] = id;
+        wrapper.InnerHtml.AppendHtml(box);
+
+        var track = new TagBuilder("span");
+        track.AddCssClass("mat-switch__track");
+        wrapper.InnerHtml.AppendHtml(track);
+
+        var caption = new TagBuilder("span");
+        caption.InnerHtml.Append(labelText ?? string.Empty);
+        wrapper.InnerHtml.AppendHtml(caption);
+        wrapper.InnerHtml.AppendHtml(fallback);
+        return wrapper;
+    }
+
+    /// <summary>The options of a group of radios, of choice cards or of a picker: <see cref="Choices"/>, else <see cref="Items"/>.</summary>
+    private List<MsChoice> Options()
+    {
+        if (Choices is not null)
+        {
+            return Choices.ToList();
+        }
+
+        return (Items ?? [])
+            .Select(static item => new MsChoice(item.Value ?? item.Text ?? string.Empty, item.Text ?? string.Empty, Disabled: item.Disabled))
+            .ToList();
+    }
+
+    /// <summary>
+    /// What the field holds now, in order: what was posted when the form comes back, else <see cref="Value"/>, else the
+    /// model, else the selected items. Several values (a multiple picker) are separated by commas.
+    /// </summary>
+    private List<string> CurrentValues(string fieldName)
+    {
+        string? raw = null;
+
+        if (ViewContext.ViewData.ModelState.TryGetValue(fieldName, out var entry) && entry.AttemptedValue is not null)
+        {
+            raw = entry.AttemptedValue;
+        }
+        else if (Value is not null)
+        {
+            raw = Value;
+        }
+        else if (For?.Model is { } model)
+        {
+            raw = model switch
+            {
+                bool flag => flag ? "true" : "false",
+                string text => text,
+                System.Collections.IEnumerable many => string.Join(",", many.Cast<object?>().Select(static item => Convert.ToString(item, CultureInfo.InvariantCulture))),
+                _ => Convert.ToString(model, CultureInfo.InvariantCulture)
+            };
+        }
+        else if (Items is not null)
+        {
+            raw = string.Join(",", Items.Where(static item => item.Selected).Select(static item => item.Value ?? item.Text));
+        }
+
+        return (raw ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+    }
+
+    /// <summary>
+    /// A group of radios (<c>mat-checks</c>, type radio) or of cards to choose from (<c>mat-choices</c>, type choices): one
+    /// radio per option, all with the name of the field, each with its own id (<c>{id}-{value}</c>). The first radio carries
+    /// the rule of the model (required and its message): the toolkit checks a group once.
+    /// </summary>
+    private IHtmlContent BuildChoiceGroup(string id, string name, string type, Dictionary<string, object> attributes)
+    {
+        var cards = string.Equals(type, "choices", StringComparison.Ordinal);
+        var current = CurrentValues(For?.Name ?? name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var options = Options();
+
+        var list = new TagBuilder("div");
+        list.AddCssClass(cards ? "mat-choices" : MsHtml.Classes("mat-checks", Inline ? "mat-checks--inline" : null));
+
+        for (var index = 0; index < options.Count; index++)
+        {
+            var option = options[index];
+            var optionId = id + "-" + MsControlIds.Slug(option.Value, index.ToString(CultureInfo.InvariantCulture));
+            var isChecked = current.Contains(option.Value);
+            var optionAttributes = new Dictionary<string, object>(attributes, StringComparer.OrdinalIgnoreCase)
+            {
+                ["id"] = optionId
+            };
+            optionAttributes.Remove("class");
+
+            if (index > 0)
+            {
+                // The toolkit checks and marks a group once, at its first radio; the focus goes there too.
+                optionAttributes.Remove("required");
+                optionAttributes.Remove("aria-invalid");
+                optionAttributes.Remove("autofocus");
+
+                foreach (var key in _messages.Keys)
+                {
+                    optionAttributes.Remove(key);
+                }
+            }
+
+            if (option.Disabled)
+            {
+                optionAttributes["disabled"] = "disabled";
+            }
+
+            IHtmlContent radio;
+
+            if (For is not null)
+            {
+                var generated = _generator.GenerateRadioButton(ViewContext, For.ModelExplorer, For.Name, option.Value, isChecked, optionAttributes);
+                radio = index == 0 ? NativeValidation(generated, Optional) : generated;
+            }
+            else
+            {
+                var manual = new TagBuilder("input")
+                {
+                    TagRenderMode = TagRenderMode.SelfClosing
+                };
+                Apply(manual, optionAttributes);
+                manual.Attributes["type"] = "radio";
+                manual.Attributes["name"] = name;
+                manual.Attributes["value"] = option.Value;
+
+                if (isChecked)
+                {
+                    manual.Attributes["checked"] = "checked";
+                }
+
+                if (index == 0 && Required && !_messages.ContainsKey("data-msg-required"))
+                {
+                    manual.Attributes["data-msg-required"] = "Bitte wähle eine der Möglichkeiten.";
+                }
+
+                radio = manual;
+            }
+
+            // No for on the label: the input is inside it, and the summary of the form names a radio by the legend.
+            var label = new TagBuilder("label");
+            label.AddCssClass(cards ? "mat-choice" : "mat-check");
+            label.InnerHtml.AppendHtml(radio);
+
+            if (cards && !string.IsNullOrWhiteSpace(option.Icon))
+            {
+                label.InnerHtml.AppendHtml(MsHtml.Icon(option.Icon));
+            }
+
+            var text = new TagBuilder("span");
+            text.AddCssClass(cards ? "mat-choice__text" : "mat-check__text");
+
+            if (cards || !string.IsNullOrWhiteSpace(option.Hint))
+            {
+                var strong = new TagBuilder("strong");
+                strong.InnerHtml.Append(option.Label);
+                text.InnerHtml.AppendHtml(strong);
+
+                if (!string.IsNullOrWhiteSpace(option.Hint))
+                {
+                    var small = new TagBuilder("small");
+
+                    if (!cards)
+                    {
+                        small.AddCssClass("mat-muted");
+                    }
+
+                    small.InnerHtml.Append(option.Hint!);
+                    text.InnerHtml.AppendHtml(small);
+                }
+            }
+            else
+            {
+                text.InnerHtml.Append(option.Label);
+            }
+
+            label.InnerHtml.AppendHtml(text);
+            list.InnerHtml.AppendHtml(label);
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// A select drawn as the picker of MatUi (FORM-15): the real input (<c>mat-picker__input</c>) holds the key that is
+    /// posted, the options are buttons with a name, a description and a picture. With <see cref="SourceUrl"/> (FORM-25) only
+    /// the chosen options are in the markup; the script asks the server for the others.
+    /// </summary>
+    private IHtmlContent BuildPickerSelect(string name, bool required, Dictionary<string, object> attributes)
+    {
+        var current = CurrentValues(For?.Name ?? name);
+        var value = string.Join(", ", current);
+        attributes.Remove("multiple");
+
+        var picker = new TagBuilder("div");
+        picker.AddCssClass(MsHtml.Classes("mat-picker", SizeName() is { } size ? "mat-picker--" + size : null));
+        picker.Attributes["data-picker"] = "select";
+
+        var placeholder = OptionLabel ?? Placeholder;
+
+        if (!string.IsNullOrWhiteSpace(placeholder))
+        {
+            picker.Attributes["data-placeholder"] = placeholder!;
+        }
+
+        if (Multiple)
+        {
+            picker.Attributes["data-multiple"] = "true";
+        }
+
+        if (Search)
+        {
+            picker.Attributes["data-search"] = "true";
+        }
+
+        if (Clearable ?? (!required && !ReadOnly && !Disabled))
+        {
+            picker.Attributes["data-clearable"] = "true";
+        }
+
+        if (!string.IsNullOrWhiteSpace(SourceUrl))
+        {
+            picker.Attributes["data-source-url"] = SourceUrl!;
+
+            if (!string.IsNullOrWhiteSpace(SourceWith))
+            {
+                picker.Attributes["data-source-with"] = SourceWith!;
+            }
+        }
+
+        IHtmlContent input;
+
+        if (For is not null)
+        {
+            input = NativeValidation(_generator.GenerateTextBox(ViewContext, For.ModelExplorer, For.Name, value, format: null, htmlAttributes: attributes), Optional);
         }
         else
         {
-            var input = new TagBuilder("input")
+            var manual = new TagBuilder("input")
             {
                 TagRenderMode = TagRenderMode.SelfClosing
             };
-            Apply(input, attributes);
-            input.Attributes["type"] = "checkbox";
-            input.Attributes["name"] = name;
-            input.Attributes["value"] = "true";
+            Apply(manual, attributes);
+            manual.Attributes["name"] = name;
+            manual.Attributes["value"] = value;
+            input = manual;
+        }
 
-            if (IsChecked || string.Equals(Value, "true", StringComparison.OrdinalIgnoreCase))
+        picker.InnerHtml.AppendHtml(input);
+
+        var chosen = current.ToHashSet(StringComparer.Ordinal);
+        var options = new TagBuilder("div");
+        options.AddCssClass("mat-picker__options");
+        options.Attributes["hidden"] = "hidden";
+
+        foreach (var option in Options())
+        {
+            // A list from the server carries only what is chosen, so the closed field can name it.
+            if (!string.IsNullOrWhiteSpace(SourceUrl) && !chosen.Contains(option.Value))
             {
-                input.Attributes["checked"] = "checked";
+                continue;
             }
 
-            wrapper.InnerHtml.AppendHtml(input);
+            var button = new TagBuilder("button");
+            button.AddCssClass("mat-picker__option");
+            button.Attributes["type"] = "button";
+            button.Attributes["data-value"] = option.Value;
 
-            var fallback = new TagBuilder("input")
+            if (option.Disabled)
             {
-                TagRenderMode = TagRenderMode.SelfClosing
-            };
-            fallback.Attributes["type"] = "hidden";
-            fallback.Attributes["name"] = name;
-            fallback.Attributes["value"] = "false";
-            wrapper.InnerHtml.AppendHtml(fallback);
+                button.Attributes["disabled"] = "disabled";
+            }
+
+            if (!string.IsNullOrWhiteSpace(option.Icon))
+            {
+                var image = new TagBuilder("span");
+                image.AddCssClass("mat-picker__img");
+                image.Attributes["aria-hidden"] = "true";
+                image.InnerHtml.AppendHtml(MsHtml.Icon(option.Icon));
+                button.InnerHtml.AppendHtml(image);
+            }
+
+            var text = new TagBuilder("span");
+            text.AddCssClass("mat-picker__text");
+
+            var optionName = new TagBuilder("span");
+            optionName.AddCssClass("mat-picker__name");
+            optionName.InnerHtml.Append(option.Label);
+            text.InnerHtml.AppendHtml(optionName);
+
+            if (!string.IsNullOrWhiteSpace(option.Hint))
+            {
+                var description = new TagBuilder("span");
+                description.AddCssClass("mat-picker__desc");
+                description.InnerHtml.Append(option.Hint!);
+                text.InnerHtml.AppendHtml(description);
+            }
+
+            button.InnerHtml.AppendHtml(text);
+            options.InnerHtml.AppendHtml(button);
         }
+
+        picker.InnerHtml.AppendHtml(options);
+        return picker;
+    }
+
+    private IHtmlContent BuildCheckbox(string id, string name, string? labelText, bool required, Dictionary<string, object> attributes)
+    {
+        if (Bare)
+        {
+            // In a row the box stands alone (mat-item__check): its name is the aria-label, the class is the page's.
+            if (!string.IsNullOrWhiteSpace(labelText))
+            {
+                attributes["aria-label"] = labelText!;
+            }
+
+            var (bareBox, bareFallback) = CheckboxInputs(name, attributes);
+            _bareRoot = bareBox as TagBuilder;
+
+            var both = new HtmlContentBuilder();
+            both.AppendHtml(bareBox);
+            both.AppendHtml(bareFallback);
+            return both;
+        }
+
+        var wrapper = new TagBuilder("label");
+        wrapper.AddCssClass("mat-check");
+        wrapper.Attributes["for"] = id;
+
+        var (checkbox, hidden) = CheckboxInputs(name, attributes);
+        wrapper.InnerHtml.AppendHtml(checkbox);
+        wrapper.InnerHtml.AppendHtml(hidden);
 
         var caption = new TagBuilder("span");
         caption.AddCssClass("mat-check__text");
@@ -867,9 +1510,9 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
     /// MatUi checks the native constraints of a field (<c>required</c>, <c>maxlength</c>, <c>pattern</c> ...) and
     /// writes the message from <c>data-msg-*</c>. The model validation attributes of ASP.NET carry the same rules
     /// as <c>data-val-*</c> with the German message, so they are turned into the native form here: a rule the model
-    /// has is checked in the browser, with the words of the model.
+    /// has is checked in the browser, with the words of the model. A message the page gives on the ms-field wins.
     /// </summary>
-    private static IHtmlContent NativeValidation(IHtmlContent content, bool optional)
+    private IHtmlContent NativeValidation(IHtmlContent content, bool optional)
     {
         if (content is not TagBuilder tag)
         {
@@ -945,6 +1588,11 @@ public sealed class MsFieldTagHelper : MsTagHelperBase
         if (typeMessage is not null)
         {
             tag.Attributes["data-msg-type"] = typeMessage;
+        }
+
+        foreach (var (key, message) in _messages)
+        {
+            tag.Attributes[key] = message;
         }
 
         return tag;

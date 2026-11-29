@@ -1,0 +1,49 @@
+@using MatSplit.Web.Services.Models
+@model MatSplit.Web.Pages.Groups.TransactionListView
+@* The expenses and payments of a group as rows under the heading of their day (LIST-15): a tile for the kind (an expense
+   in the accent, a payment in blue, and the kind in words for screen readers), the title, who paid, the amount and, where
+   the row opens the edit page, the arrow. The public read-only view shows the same rows without a link. *@
+<ul class="mat-itemlist mat-itemlist--inset" id="@Model.Id" aria-label="Transaktionen">
+    @foreach (var day in MatSplit.Web.Pages.Groups.GroupText.ByDay(Model.Rows, DateTime.Today))
+    {
+        <li class="mat-itemlist__group">
+            <h2 class="mat-itemlist__divider">@day.Label</h2>
+            <ul class="mat-itemlist__items">
+                @foreach (var row in day.Rows)
+                {
+                    var isPayment = row.Kind == TransactionKind.Payment;
+                    var tileClass = isPayment ? "mat-item__tile mat-item__tile--info" : "mat-item__tile mat-item__tile--accent";
+                    <li class="mat-item">
+                        @if (Model.ReadOnly)
+                        {
+                            <div class="mat-item__main">
+                                <span class="mat-item__lead"><span class="@tileClass"><ms-icon name="@row.Icon"></ms-icon></span></span>
+                                <span class="mat-item__body">
+                                    <span class="mat-item__title"><span class="mat-sr-only">@row.TypeLabel: </span>@row.Title</span>
+                                    <span class="mat-item__text">@row.Subtitle</span>
+                                </span>
+                                <span class="mat-item__end">
+                                    <span class="mat-item__note mat-item__note--strong mat-fs-md"><ms-money cents="@row.AmountCents" currency="@Model.Currency"></ms-money></span>
+                                </span>
+                            </div>
+                        }
+                        else
+                        {
+                            <a class="mat-item__main" href="@row.EditUrl">
+                                <span class="mat-item__lead"><span class="@tileClass"><ms-icon name="@row.Icon"></ms-icon></span></span>
+                                <span class="mat-item__body">
+                                    <span class="mat-item__title"><span class="mat-sr-only">@row.TypeLabel: </span>@row.Title</span>
+                                    <span class="mat-item__text">@row.Subtitle</span>
+                                </span>
+                                <span class="mat-item__end">
+                                    <span class="mat-item__note mat-item__note--strong mat-fs-md"><ms-money cents="@row.AmountCents" currency="@Model.Currency"></ms-money></span>
+                                    <ms-icon name="chevron-right" class="mat-item__chevron"></ms-icon>
+                                </span>
+                            </a>
+                        }
+                    </li>
+                }
+            </ul>
+        </li>
+    }
+</ul>

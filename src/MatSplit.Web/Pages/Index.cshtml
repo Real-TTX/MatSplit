@@ -1,17 +1,3 @@
 @page
 @model MatSplit.Web.Pages.IndexModel
-@{
-    ViewData[LayoutKeys.Title] = "Start";
-    ViewData[LayoutKeys.TitleIcon] = "home";
-}
-
-<ms-card id="home-card" title="Willkommen bei MatSplit" tone="accent">
-    <div class="mat-stack">
-    <p class="mat-muted">
-        Gemeinsame Ausgaben für Urlaub und WG – du wirst zur Gruppenübersicht weitergeleitet.
-    </p>
-    <div class="mat-row">
-        <ms-button id="home-groups" kind="primary" icon="group" label="Zu den Gruppen" href="/Groups"></ms-button>
-    </div>
-    </div>
-</ms-card>
+@* "/" has no page of its own: IndexModel.OnGet sends every visit on to the group overview (/Groups). *@

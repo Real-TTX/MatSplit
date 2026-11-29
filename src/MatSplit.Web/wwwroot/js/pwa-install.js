@@ -225,8 +225,14 @@
         return box;
     }
 
+    /* The hint belongs to the app itself (the shell with the menu): it never covers the card of a sign-in,
+       an invitation, an error or the read-only link of somebody who is only looking. */
+    function inShell() {
+        return !!document.querySelector('.mat-app');
+    }
+
     function show(mode) {
-        if (shown || host || isStandalone() || isDismissed()) {
+        if (shown || host || !inShell() || isStandalone() || isDismissed()) {
             return;
         }
 

@@ -1,19 +1,16 @@
 @page
-@using MatSplit.Web.Services.Models
+@using MatSplit.Web.Pages.Groups
 @model MatSplit.Web.Pages.Groups.DetailsModel
 @{
     var currency = Model.Group.Currency;
-    var myBalanceCents = Model.MyBalance?.BalanceCents ?? 0;
-    var myOwedCents = Model.MyBalance?.OwedCents ?? 0;
-    var myUserId = Model.MyBalance?.UserId ?? 0;
     var balanceUrl = $"/Groups/Balance?groupId={Model.GroupId}";
     var expenseEditUrl = $"/Groups/Expenses/Edit?groupId={Model.GroupId}";
     var shareUrl = $"/Groups/Share?groupId={Model.GroupId}";
     var historyUrl = $"/Groups/History?groupId={Model.GroupId}";
     var memberEditUrl = $"/Groups/MemberEdit?groupId={Model.GroupId}";
     var editUrl = $"/Groups/Edit?id={Model.GroupId}";
-    var transactionsActive = Model.ActiveTab == MatSplit.Web.Pages.Groups.DetailsModel.TabTransactions;
-    var membersActive = Model.ActiveTab == MatSplit.Web.Pages.Groups.DetailsModel.TabMembers;
+    var transactionsActive = Model.ActiveTab == DetailsModel.TabTransactions;
+    var settlements = Model.Balance.Settlements.Count;
 
     // The icons of the header bar (SHELL-17): history, the invitation and the settings belong to the whole group,
     // the main action in the accent colour is what the open tab adds: an expense or a member.
@@ -40,171 +37,121 @@
     ViewData[LayoutKeys.HeaderActions] = headerActions;
 }
 
-@* The balance of the user in one card; tapping it opens the Kontostand sub-page (/Groups/Balance) with the open
-   settlements and the balance of each member. *@
-<a class="mat-card mat-card--accent ms-balance-hero" id="group-balance-hero"
-   href="@balanceUrl" aria-label="Kontostand im Detail ansehen">
-    <span class="ms-balance-hero__label">Kontostand</span>
-    <span class="ms-balance-hero__amount">
-        <ms-money cents="@myBalanceCents" currency="@currency" show-sign="true"></ms-money>
-    </span>
-    <span class="ms-balance-hero__share">
-        Dein Anteil <strong><ms-money cents="@myOwedCents" currency="@currency"></ms-money></strong>
-        von <ms-money cents="@Model.Balance.TotalExpensesCents" currency="@currency"></ms-money>
-    </span>
-    <span class="ms-balance-hero__chart">
-        <svg viewBox="0 0 108 46" aria-hidden="true" focusable="false">
-            <path d="@Model.BalanceSparkline()" />
-        </svg>
-    </span>
-</a>
-
-<nav class="mat-tabs" aria-label="Gruppenbereiche">
-    <a id="group-tab-transaktionen" class="mat-tab@(transactionsActive ? " is-active" : string.Empty)"
-       href="@Model.TabUrl(MatSplit.Web.Pages.Groups.DetailsModel.TabTransactions)"
-       aria-current="@(transactionsActive ? "page" : null)">
-        Transaktionen
-    </a>
-    <a id="group-tab-mitglieder" class="mat-tab@(membersActive ? " is-active" : string.Empty)"
-       href="@Model.TabUrl(MatSplit.Web.Pages.Groups.DetailsModel.TabMembers)"
-       aria-current="@(membersActive ? "page" : null)">
-        Mitglieder (@Model.Members.Count)
-    </a>
-</nav>
-
-@if (transactionsActive)
+@* The key figures of the group. The own saldo leads (two tiles wide, the largest figure, coloured and said in words) and
+   opens the Kontostand with the settlements and the saldo of each member; so does the tile of the open settlements.
+   A group without any transaction shows only the way to the first expense. *@
+@if (Model.TransactionCount > 0)
 {
-    var typeAll = MatSplit.Web.Pages.Groups.DetailsModel.TypeAll;
-    var typeExpenses = MatSplit.Web.Pages.Groups.DetailsModel.TypeExpenses;
-    var typePayments = MatSplit.Web.Pages.Groups.DetailsModel.TypePayments;
-    <section class="mat-list" id="group-transactions" aria-label="Transaktionen">
-        <nav class="mat-tabs mat-tabs--pills" aria-label="Nach Typ filtern">
-            <a class="mat-tab@(Model.ActiveType == typeAll ? " is-active" : string.Empty)"
-               href="@Model.TypeUrl(typeAll)" aria-current="@(Model.ActiveType == typeAll ? "page" : null)">Alle</a>
-            <a class="mat-tab@(Model.ActiveType == typeExpenses ? " is-active" : string.Empty)"
-               href="@Model.TypeUrl(typeExpenses)" aria-current="@(Model.ActiveType == typeExpenses ? "page" : null)">Ausgaben</a>
-            <a class="mat-tab@(Model.ActiveType == typePayments ? " is-active" : string.Empty)"
-               href="@Model.TypeUrl(typePayments)" aria-current="@(Model.ActiveType == typePayments ? "page" : null)">Zahlungen</a>
-        </nav>
+    <ms-stats id="group-stats" class="ms-balance-hero">
+        <ms-stat id="group-stat-balance" label="Dein Saldo" cents="@Model.MyBalanceCents" currency="@currency" show-sign="true"
+                 tone="@GroupText.BalanceStatTone(Model.MyBalanceCents)" icon="chevron-right"
+                 delta="@(Model.MyBalance is null ? "Du bist kein Mitglied dieser Gruppe" : GroupText.BalanceWords(Model.MyBalanceCents))"
+                 href="@balanceUrl"></ms-stat>
+        <ms-stat id="group-stat-share" label="Dein Anteil" cents="@Model.MyShareCents" currency="@currency"
+                 delta="@($"du hast {MatSplit.Web.Ui.MsHtml.FormatMoney(Model.MyPaidCents, currency)} bezahlt")"></ms-stat>
+        <ms-stat id="group-stat-total" label="Ausgaben" cents="@Model.Balance.TotalExpensesCents" currency="@currency"
+                 delta="@GroupText.Count(Model.ExpenseCount, "Ausgabe", "Ausgaben")"></ms-stat>
+        <ms-stat id="group-stat-open" label="Offener Ausgleich" cents="@Model.OpenSettlementCents" currency="@currency"
+                 tone="@(settlements > 0 ? "warning" : null)"
+                 delta="@(settlements > 0 ? GroupText.Count(settlements, "Überweisung offen", "Überweisungen offen") : "Alles ausgeglichen")"
+                 href="@($"{balanceUrl}#bal-settlements")"></ms-stat>
+    </ms-stats>
+}
 
-        @if (Model.Transactions.IsEmpty)
-        {
-            <ms-empty-state id="group-transactions-empty" title="Noch keine Transaktionen"
-                            text="Erfasse die erste Ausgabe oder Zahlung, damit die Abrechnung starten kann."
-                            icon="expense"
-                            action-url="@expenseEditUrl"
-                            action-label="Ausgabe erfassen"></ms-empty-state>
-        }
-        else
-        {
-            <ul class="mat-itemlist mat-itemlist--inset" aria-label="Transaktionen">
-                @foreach (var row in Model.Transactions.Items)
-                {
-                    <li class="mat-item">
-                        <a class="mat-item__main" href="@row.EditUrl">
-                            <span class="mat-item__lead"><span class="mat-item__tile"><ms-icon name="@row.Icon"></ms-icon></span></span>
-                            <span class="mat-item__body">
-                                <span class="mat-item__title">@row.Title</span>
-                                <span class="mat-item__text">@row.Subtitle</span>
-                            </span>
-                            <span class="mat-item__end ms-item-amount">
-                                <ms-money cents="@row.AmountCents" currency="@currency"></ms-money>
-                                <small class="mat-muted">@MatSplit.Web.Pages.Groups.DetailsModel.RelativeDay(row.Date)</small>
-                            </span>
-                        </a>
-                    </li>
-                }
-            </ul>
+<div class="mat-stack">
+    <ms-tabs id="group-tabs" aria-label="Bereiche der Gruppe">
+        <ms-tab id="group-tab-transaktionen" href="@Model.TabUrl(DetailsModel.TabTransactions)" active="@transactionsActive"
+                label="Transaktionen" count="@Model.TransactionCount"></ms-tab>
+        <ms-tab id="group-tab-mitglieder" href="@Model.TabUrl(DetailsModel.TabMembers)" active="@(!transactionsActive)"
+                label="Mitglieder" count="@Model.Members.Count"></ms-tab>
+    </ms-tabs>
+
+    @if (transactionsActive)
+    {
+        var filtered = Model.ActiveType != DetailsModel.TypeAll;
+        <ms-list id="group-transactions" aria-label="Transaktionen">
+            @if (Model.TransactionCount > 0)
+            {
+                <ms-seg id="group-transactions-filter" aria-label="Nach Typ filtern" class="ms-typefilter">
+                    <ms-seg-item href="@Model.TypeUrl(DetailsModel.TypeAll)" active="@(Model.ActiveType == DetailsModel.TypeAll)"
+                                 label="Alle"></ms-seg-item>
+                    <ms-seg-item href="@Model.TypeUrl(DetailsModel.TypeExpenses)" active="@(Model.ActiveType == DetailsModel.TypeExpenses)"
+                                 label="Ausgaben" count="@Model.ExpenseCount"></ms-seg-item>
+                    <ms-seg-item href="@Model.TypeUrl(DetailsModel.TypePayments)" active="@(Model.ActiveType == DetailsModel.TypePayments)"
+                                 label="Zahlungen" count="@Model.PaymentCount"></ms-seg-item>
+                </ms-seg>
+            }
+
+            @if (!Model.Transactions.IsEmpty)
+            {
+                var rows = new TransactionListView("group-transaction-rows", Model.Transactions.Items, currency, ReadOnly: false);
+                <partial name="_TransactionList" model="rows" />
+            }
+            else if (Model.TransactionCount == 0)
+            {
+                <ms-empty-state id="group-transactions-empty" first="true" icon="expense" title="Noch keine Transaktionen"
+                                text="Erfasse die erste Ausgabe – wer was bezahlt hat, rechnet MatSplit für euch aus."
+                                action-url="@expenseEditUrl" action-label="Ausgabe erfassen"></ms-empty-state>
+            }
+            else if (filtered)
+            {
+                var payments = Model.ActiveType == DetailsModel.TypePayments;
+                <ms-empty-state id="group-transactions-none" icon="@(payments ? "ausgleich" : "expense")"
+                                title="@(payments ? "Noch keine Zahlungen" : "Noch keine Ausgaben")"
+                                text="@(payments ? "Sobald jemand Geld an ein anderes Mitglied gibt, steht die Zahlung hier." : "Hier stehen nur Zahlungen. Die erste Ausgabe ist schnell erfasst.")"
+                                reset-url="@Model.TypeUrl(DetailsModel.TypeAll)" reset-label="Alle Transaktionen zeigen"></ms-empty-state>
+            }
 
             <ms-pagination id="group-transactions-pages"
                            page="@Model.Transactions.Page"
                            page-size="@Model.Transactions.PageSize"
                            total-count="@Model.Transactions.TotalCount"
                            page-url="@Model.TransactionsPageUrl()"></ms-pagination>
-        }
-    </section>
-}
-else
-{
-    var mAll = MatSplit.Web.Pages.Groups.DetailsModel.MemberAll;
-    var mAdmins = MatSplit.Web.Pages.Groups.DetailsModel.MemberAdmins;
-    var mUsers = MatSplit.Web.Pages.Groups.DetailsModel.MemberUsers;
-    var mAnon = MatSplit.Web.Pages.Groups.DetailsModel.MemberAnon;
-    <section class="mat-list" id="group-members-panel" aria-label="Mitglieder">
-        <nav class="mat-tabs mat-tabs--pills" aria-label="Mitglieder filtern">
-            <a class="mat-tab@(Model.ActiveMemberType == mAll ? " is-active" : string.Empty)"
-               href="@Model.MemberTypeUrl(mAll)" aria-current="@(Model.ActiveMemberType == mAll ? "page" : null)">Alle</a>
-            <a class="mat-tab@(Model.ActiveMemberType == mAdmins ? " is-active" : string.Empty)"
-               href="@Model.MemberTypeUrl(mAdmins)" aria-current="@(Model.ActiveMemberType == mAdmins ? "page" : null)">Admins</a>
-            <a class="mat-tab@(Model.ActiveMemberType == mUsers ? " is-active" : string.Empty)"
-               href="@Model.MemberTypeUrl(mUsers)" aria-current="@(Model.ActiveMemberType == mUsers ? "page" : null)">Benutzer</a>
-            <a class="mat-tab@(Model.ActiveMemberType == mAnon ? " is-active" : string.Empty)"
-               href="@Model.MemberTypeUrl(mAnon)" aria-current="@(Model.ActiveMemberType == mAnon ? "page" : null)">Anonyme</a>
-        </nav>
+        </ms-list>
+    }
+    else
+    {
+        <ms-list id="group-members-panel" aria-label="Mitglieder">
+            @if (Model.Members.Count > 0)
+            {
+                <ms-seg id="group-members-filter" aria-label="Mitglieder filtern">
+                    <ms-seg-item href="@Model.MemberTypeUrl(DetailsModel.MemberAll)" active="@(Model.ActiveMemberType == DetailsModel.MemberAll)"
+                                 label="Alle"></ms-seg-item>
+                    <ms-seg-item href="@Model.MemberTypeUrl(DetailsModel.MemberAdmins)" active="@(Model.ActiveMemberType == DetailsModel.MemberAdmins)"
+                                 label="Admins"></ms-seg-item>
+                    <ms-seg-item href="@Model.MemberTypeUrl(DetailsModel.MemberUsers)" active="@(Model.ActiveMemberType == DetailsModel.MemberUsers)"
+                                 label="Benutzer"></ms-seg-item>
+                    <ms-seg-item href="@Model.MemberTypeUrl(DetailsModel.MemberAnon)" active="@(Model.ActiveMemberType == DetailsModel.MemberAnon)"
+                                 label="Gäste"></ms-seg-item>
+                </ms-seg>
+            }
 
-        @if (Model.Members.Count == 0)
-        {
-            <ms-empty-state id="group-members-empty" title="Noch keine Mitglieder"
-                            text="@(Model.CanManage ? "Nimm ein bestehendes Mitglied auf oder teile den Einladungslink." : "Lade Leute per Link ein, dann kann abgerechnet werden.")"
-                            icon="users"
-                            action-url="@(Model.CanManage ? memberEditUrl : (Model.CanInvite ? shareUrl : null))"
-                            action-label="@(Model.CanManage ? "Mitglied hinzufügen" : "Einladung teilen")"></ms-empty-state>
-        }
-        else if (Model.FilteredMembers.Count == 0)
-        {
-            <p class="mat-muted">Keine Mitglieder in dieser Kategorie.</p>
-        }
-        else
-        {
-            <ul class="mat-itemlist mat-itemlist--inset" aria-label="Mitglieder">
-                @foreach (var member in Model.FilteredMembers)
-                {
-                    var name = member.User?.DisplayName ?? "Unbekannt";
-                    var isYou = myUserId != 0 && member.UserId == myUserId;
-                    var memberBalance = Model.Balance.Balances.FirstOrDefault(b => b.UserId == member.UserId);
-                    <li class="mat-item">
-                        <div class="mat-item__main">
-                            <span class="mat-item__lead"><ms-avatar name="@name" you="@isYou"></ms-avatar></span>
-                            <span class="mat-item__body">
-                                <span class="mat-item__title">@name @(isYou ? "(du)" : string.Empty)</span>
-                                @if (member.ShareFactor != 1 || member.IsGroupAdmin)
-                                {
-                                    <span class="mat-item__text">
-                                        @if (member.IsGroupAdmin)
-                                        {
-                                            <span class="mat-tag">Admin</span>
-                                        }
-                                        @if (member.ShareFactor != 1)
-                                        {
-                                            <span class="mat-tag">@member.ShareFactor Personen</span>
-                                        }
-                                    </span>
-                                }
-                            </span>
-                            <span class="mat-item__end">
-                                <ms-money cents="@(memberBalance?.BalanceCents ?? 0)" currency="@currency"
-                                          show-sign="true" strong="true"></ms-money>
-                            </span>
-                        </div>
-                        @if (Model.CanManage)
-                        {
-                            <span class="mat-item__aside">
-                                <ms-button id="@($"member-{member.UserId}-edit")" kind="ghost" size="sm"
-                                           icon="edit" icon-only="true" label="Mitglied bearbeiten"
-                                           href="@($"{memberEditUrl}&userId={member.UserId}")"></ms-button>
-                            </span>
-                        }
-                    </li>
-                }
-            </ul>
-        }
+            @if (Model.Members.Count == 0)
+            {
+                <ms-empty-state id="group-members-empty" first="true" icon="users" title="Noch keine Mitglieder"
+                                text="@(Model.CanManage ? "Nimm ein bestehendes Mitglied auf oder teile den Einladungslink." : "Lade Leute per Link ein, dann kann abgerechnet werden.")"
+                                action-url="@(Model.CanManage ? memberEditUrl : (Model.CanInvite ? shareUrl : null))"
+                                action-label="@(Model.CanManage ? "Mitglied hinzufügen" : "Einladung teilen")"></ms-empty-state>
+            }
+            else if (Model.MemberRows.Count == 0)
+            {
+                <ms-empty-state id="group-members-none" title="Niemand in dieser Auswahl"
+                                text="@(Model.ActiveMemberType == DetailsModel.MemberAnon ? "Wer über den Einladungslink ohne Konto beitritt, ist hier als Gast zu sehen." : "Kein Mitglied passt zu diesem Filter.")"
+                                reset-url="@Model.MemberTypeUrl(DetailsModel.MemberAll)" reset-label="Alle Mitglieder zeigen"></ms-empty-state>
+            }
+            else
+            {
+                var rows = new MemberBalanceListView("group-member-rows", "Mitglieder", Model.MemberRows, currency, ShowRoles: true, ShowFigures: false, Inset: true);
+                <partial name="_MemberBalances" model="rows" />
+            }
 
-        @if (Model.CanInvite)
-        {
-            <ms-actions id="group-members-actions">
-                <ms-button id="group-members-share" kind="secondary" icon="share" label="Einladung teilen"
-                           href="@shareUrl"></ms-button>
-            </ms-actions>
-        }
-    </section>
-}
+            @if (Model.CanInvite)
+            {
+                <ms-actions id="group-members-actions">
+                    <ms-button id="group-members-share" kind="secondary" icon="share" label="Einladung teilen"
+                               href="@shareUrl"></ms-button>
+                </ms-actions>
+            }
+        </ms-list>
+    }
+</div>

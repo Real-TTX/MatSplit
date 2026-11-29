@@ -14,4 +14,9 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.11" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- MsHtml reads the icon names of the toolkit sprite from this copy: the sprite is the one list of the toolkit icons, at run time and in the tests. -->
+    <EmbeddedResource Include="wwwroot\matui\matui-icons.svg" LogicalName="MatSplit.Web.Ui.matui-icons.svg" />
+  </ItemGroup>
+
 </Project>

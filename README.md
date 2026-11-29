@@ -12,7 +12,7 @@ One container, no cloud, no third-party services.
 
 </div>
 
-![The "Meine Gruppen" start screen with the left menu and one card per group showing its balance, members and spending](docs/images/groups.png)
+![The "Meine Gruppen" start screen with the left menu and key figures across all groups and one card per group with its balance, members and spending](docs/images/groups.png)
 
 ---
 
@@ -69,7 +69,7 @@ straight to the recipient.
 
 ### The group hub
 
-![The group hub with the balance hero, transaction tab and quick actions](docs/images/group-hub.png)
+![The group hub with the key figures (your balance first), the transactions grouped by day and the type filter](docs/images/group-hub.png)
 
 The balance hero links to the detailed statement, the pill tabs switch between transactions
 and members, and the icons on the right reach the history, the share screen and the group
@@ -77,7 +77,7 @@ settings. Every expense and payment lands in one chronological list.
 
 ### Balance and settling up
 
-![The balance page with per-member balances and the suggested settlements](docs/images/balance.png)
+![The balance page with its key figures, the suggested settlements and the balance of each member](docs/images/balance.png)
 
 Who paid, what their share is and where they stand – followed by the fewest transfers that
 even everyone out, each with a PayPal shortcut and a "book as paid" button.
@@ -91,7 +91,7 @@ add and edit memberships from here; the invite link lives on its own share scree
 
 ### A new expense with a live share preview
 
-![The expense editor with the individual-shares mode and a live amount preview](docs/images/new-expense.png)
+![The expense editor with the split modes as cards and one row per member with its share and a live amount](docs/images/new-expense.png)
 
 Choose an even split, individual person counts or fixed amounts. In the individual mode every
 participant shows their computed share right away – the exact cent split happens on save.
@@ -100,7 +100,7 @@ participant shows their computed share right away – the exact cent split happe
 
 | Share a group | Administration |
 |---|---|
-| ![The share screen with the invite link, messenger shortcuts and the read-only link](docs/images/share.png) | ![The admin overview with tiles for users, groups, expenses, payments, sessions and configuration](docs/images/admin.png) |
+| ![The share screen with the invite link, messenger shortcuts and the read-only link](docs/images/share.png) | ![The admin overview with key figures for users, groups, expenses, payments, sessions and storage and the system card](docs/images/admin.png) |
 
 An invite link with copy, WhatsApp and Telegram shortcuts (plus the read-only link below it);
 and an admin area with users, groups, settings and per-installation statistics.
@@ -193,6 +193,9 @@ dotnet run --project src/MatSplit.Web/MatSplit.Web.csproj
 | `MATIDENTITY_CLIENT_ID` | `matsplit` | The client of MatSplit in MatIdentity (also the audience of API tokens) |
 | `MATIDENTITY_CLIENT_SECRET` | – | Its secret |
 | `MATIDENTITY_INTERNAL_URL` | – | Where MatSplit itself reaches MatIdentity when that differs from the public address (inside Docker, e.g. `http://matidentity:2300`): discovery, keys and token requests go there, the browser and the expected issuer stay public |
+| `MAT_FRAME_ANCESTORS` | – | Origins that may show MatSplit in a frame, separated by spaces (`https://matos.example.com`): every answer then carries `Content-Security-Policy: frame-ancestors 'self' <origins>` and no `X-Frame-Options`, so MatSplit opens in the window of [MatOS](#matos-mattiverse). MatOS sets it; unset, nothing changes |
+| `MAT_PUBLIC_URL` | – | The public address of MatSplit (`https://split.example.com`). Set = the invite and read-only links start with it instead of the address of the request. MatOS sets it |
+| `MAT_INTERNAL_URL` | – | Where the other apps reach MatSplit on the shared Docker network (`http://matos-matsplit-matsplit:8080`). MatOS sets it; MatSplit itself does not need it |
 
 TLS and the domain belong to a reverse proxy in front (nginx, Traefik, Caddy): forward to
 `http://<host>:4774` and set `X-Forwarded-Proto` / `X-Forwarded-For` for correct redirects.
@@ -261,24 +264,47 @@ Optional single sign-on through **MatIdentity**, the identity app of the Mat fam
 
 MatSplit implements the platform contract of the Mat apps
 ([MatDesign `docs/PLATFORM.md`](https://github.com/real-ttx/matdesign/blob/main/docs/PLATFORM.md)),
-so Mattiverse and other apps can show, watch and set it up without knowing it beforehand:
+so MatOS (formerly Mattiverse) and other apps can show, watch and set it up without knowing it beforehand.
+It speaks **contract 2** (MatPlatform 2.4.0):
 
 | Endpoint | Access | Answer |
 |---|---|---|
-| `GET /api` | anonymous | the **MatApiDefinition** (pages, tiles, fields, actions, roles), with `ETag` |
+| `GET /api` | anonymous | the **MatApiDefinition** (pages, tiles, fields, actions, roles, what it consumes and what it contributes to a home screen), with `ETag` |
 | `GET /api/health` | anonymous | `ok` / `degraded` (200) or `down` (503), with a database check; the Docker `HEALTHCHECK` uses it |
-| `GET /api/state`, `GET /api/state/{key}` | key or token | tiles: groups, people, guests, expenses of the last 30 days, open settlements, receipt storage, last entry |
+| `GET /api/state`, `GET /api/state/{key}` | key or token | tiles: groups, people, guests, expenses of the last 30 days, open settlements, receipt storage, last entry (counted at most every 30 seconds) |
 | `GET /api/configure`, `PUT /api/configure` | key or token | application name, default currency, invite links, session lifetime, maximum receipt size – checked by the same rules as *Administration → Einstellungen* |
-| `POST /api/actions/{id}` | key or token | `cleanupSessions` (remove expired sessions); `openAdmin` / `openSettings` are links |
+| `POST /api/actions/{id}` | key or token | `cleanupSessions` (remove expired sessions); `openAdmin` / `openSettings` / `openConnections` are links |
+| `GET /api/connections` | key or token | what the Connections area shows: `identity.oidc` (bound by the `MATIDENTITY_*` variables or not), nothing offered, the launcher, quick actions and widgets |
+| `GET /api/widgets/{id}` | key or token | the rows of the list widget `recentExpenses`: the eight newest expenses with their group, only for the key or a machine token (a person's token gets none) |
+| `GET /api/bindings` | key only | the bindings of what MatSplit provides – always empty, it provides nothing |
+| `GET /api/quotas/{subject}` | key or machine token | 404: MatSplit declares no quotas |
 
 *Key* is the header `X-Api-Key` with the value of `MAT_API_KEY` (no key set = the key is off);
-*token* is a bearer token of MatIdentity for the audience `MATIDENTITY_CLIENT_ID`. The old
-`/health` stays for existing health checks.
+*token* is a bearer token of MatIdentity for the audience `MATIDENTITY_CLIENT_ID`. Texts follow
+`Accept-Language` (German, or English). The old `/health` stays for existing health checks.
 
 ```bash
 curl http://localhost:4774/api
 curl -H "X-Api-Key: $MAT_API_KEY" http://localhost:4774/api/state
 ```
+
+### MatOS (Mattiverse)
+
+MatOS, the home of the Mat apps (formerly Mattiverse), installs MatSplit from its store, connects the
+sign-in through MatIdentity and fills `MAT_API_KEY`, `MAT_PUBLIC_URL`, `MAT_INTERNAL_URL` and
+`MAT_FRAME_ANCESTORS`. What MatSplit contributes (all declared in `Platform/SplitPlatform.cs`):
+
+- **Uses:** only `identity.oidc`, the sign-in through MatIdentity (optional). MatSplit sends no mail.
+- **Launcher:** one icon *MatSplit* on the home screen that opens *Meine Gruppen*, with the quick actions
+  *Neue Ausgabe* (`/Groups/Expenses/New`: straight into the expense form of your only group, or the choice of
+  your groups), *Neue Gruppe*, *Meine Gruppen* and *Mein Konto*.
+- **Widgets for administrators** (role `admin`), made of the tiles: *Geteilte Ausgaben* (groups, people,
+  expenses of the last 30 days, open settlements), *Letzte Buchung* and the list *Letzte Ausgaben*. Every value
+  is one of the whole installation, so none of them is shown to everyone, and no row carries an invite or
+  read-only link.
+- **Connections:** *Administration → Verbindungen* (`/Admin/Connections`, administrators only) shows what
+  MatSplit uses and what it adds to the home screen; MatOS shows the same in its *Connections* tab.
+- **The window:** with `MAT_FRAME_ANCESTORS` set, MatSplit runs inside the window of MatOS instead of a new tab.
 
 ## How it is built
 
@@ -298,8 +324,9 @@ curl -H "X-Api-Key: $MAT_API_KEY" http://localhost:4774/api/state
 - The platform contract comes from **MatPlatform**, the shared package of MatDesign (`src/MatPlatform`), as a copy
   in `src/MatSplit.Web/MatPlatform/` (never edited here; updated from MatDesign with
   `node tools/matplatform-copy.js <path to>/MatSplit/src/MatSplit.Web`; the version is in `MatPlatform/matplatform.version`). It serves the endpoints, checks the key and the
-  tokens and wires the sign-in through MatIdentity. MatSplit's part is in `Platform/`: `SplitPlatform.cs` (the
-  description and the values; the settings are checked by `AppConfigRules`, not by the package) and
+  tokens, wires the sign-in through MatIdentity and draws the Connections area (`<mat-connections />`). MatSplit's part
+  is in `Platform/`: `SplitPlatform.cs` (the description with the launcher and widgets for MatOS, and the values; the
+  settings are checked by `AppConfigRules`, not by the package) and
   `SplitIdentityUsers.cs` (a person of MatIdentity becomes a local user and is signed in with MatSplit's cookie)
 - Tests: `dotnet test` runs `tests/MatSplit.Tests` (xUnit, the whole app in memory)
 - The interface is German; the code and its comments are English

@@ -1,45 +1,76 @@
 @page
 @model MatSplit.Web.Pages.Groups.MemberEditModel
+@*
+    Add a member (a new person without a login, or a user of the instance) or change one: the persons it stands for and the
+    admin flag. The h1 of the page says what happens; the card of a member names the person with the avatar (raw MatUi card:
+    ms-card has an icon in its head, not an avatar). The users of the instance are never listed in the page: the picker asks
+    the server (FORM-25, OnGetUsersAsync).
+*@
 
-
-<ms-card id="member-card"
-         title="@(Model.IsExisting ? "Mitglied bearbeiten" : "Mitglied hinzufügen")"
-         subtitle="@(Model.IsExisting ? Model.MemberName : "Person anlegen oder bestehenden Benutzer aufnehmen")"
-         icon="users">
-    <ms-form id="member-form" columns="2">
-        @if (Model.IsExisting)
-        {
-            <ms-field id="mf-name" type="static" label="Benutzer" value="@Model.MemberName"></ms-field>
-        }
-        else
-        {
-            @* Managed member: a person without an own login that an admin books
-               everything for. The existing-user select stays as an alternative. *@
-            <ms-field id="mf-newname" for="Input.NewName" full-width="true" placeholder="z. B. Anna"
-                      hint="Legt eine Person ohne eigenen Zugang an, die du für die Gruppe verwaltest – Ausgaben werden auf ihren Namen gebucht."></ms-field>
-
-            @if (Model.CandidateOptions.Count > 0)
+<section class="mat-card" id="member-card" aria-labelledby="@(Model.IsExisting ? "member-card-title" : null)">
+    @if (Model.IsExisting)
+    {
+        <div class="mat-card__head">
+            <ms-avatar name="@Model.MemberName"></ms-avatar>
+            <div class="mat-flex-fill mat-min-w-0">
+                <h2 class="mat-card__title" id="member-card-title">@Model.MemberName</h2>
+                <p class="mat-card__sub">@Model.MemberDetail</p>
+            </div>
+            @if (Model.MemberIsAdmin)
             {
-                <ms-field id="mf-user" for="Input.UserId" type="select" items="Model.CandidateOptions" optional="true"
-                          option-label="— oder bestehenden Benutzer aufnehmen —" full-width="true"></ms-field>
+                <ms-pill tone="accent" text="Gruppen-Admin" class="mat-flex-shrink-0"></ms-pill>
             }
-        }
-
-        <ms-field id="mf-factor" for="Input.ShareFactor" type="number" min="1" max="100" step="1"
-                  input-mode="numeric" hint="Familie mit drei Personen = 3"></ms-field>
-        <ms-field id="mf-admin" for="Input.IsGroupAdmin" type="checkbox"
-                  hint="Gruppen-Administratoren dürfen Mitglieder, Ausgaben und Einstellungen ändern."></ms-field>
-
-        <ms-button-row id="mf-buttons">
-            <ms-button id="mf-save" kind="primary" icon="save" label="Speichern"></ms-button>
-            <ms-button id="mf-back" kind="secondary" icon="back" label="Zurück"
-                       type="button" href="@Model.ListUrl"></ms-button>
-            @if (Model.IsExisting && Model.CanRemove)
+        </div>
+    }
+    <div class="mat-card__body">
+        <ms-form id="member-form" columns="2">
+            @if (!Model.IsExisting)
             {
-                <ms-button id="mf-delete" kind="danger" icon="trash" label="Aus Gruppe entfernen"
-                           handler="Delete"
-                           confirm="Mitglied wirklich aus der Gruppe entfernen?"></ms-button>
+                @if (Model.HasCandidates)
+                {
+                    <ms-field id="mf-mode" name="addMode" type="choices" choices="Model.AddModeChoices" value="@Model.AddMode"
+                              label="Wen nimmst du auf?" full-width="true" no-validation="true"></ms-field>
+                }
+
+                @* Managed member: a person without an own login that the group books everything for. Name and user are both
+                   required by the model (star, German data-msg-required); only the one that is shown is checked, the hidden
+                   one is disabled by depends-on. *@
+                <ms-field id="mf-newname" for="Input.NewName" full-width="true" placeholder="z. B. Anna" autocomplete="off"
+                          depends-on="@(Model.HasCandidates ? "addMode" : null)" depends-value="@MemberEditModel.AddModeNew"
+                          hint="Ausgaben werden auf ihren Namen gebucht; ein Konto braucht sie nicht."></ms-field>
+
+                @if (Model.HasCandidates)
+                {
+                    <ms-field id="mf-user" for="Input.UserId" type="select" source-url="@Model.UsersSourceUrl"
+                              choices="Model.ChosenUser" value="@(Model.Input.UserId > 0 ? Model.Input.UserId.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty)"
+                              option-label="Name oder E-Mail suchen" full-width="true"
+                              depends-on="addMode" depends-value="@MemberEditModel.AddModeExisting"
+                              hint="Nur Benutzer, die noch nicht in der Gruppe sind."></ms-field>
+                }
             }
-        </ms-button-row>
-    </ms-form>
-</ms-card>
+
+            <ms-field id="mf-factor" for="Input.ShareFactor" type="number" min="1" max="100" step="1"
+                      input-mode="numeric" hint="Für wie viele Personen zahlt das Mitglied? Familie mit drei Personen = 3."></ms-field>
+            @* A check, not a switch: it takes effect with Speichern (a switch is for what takes effect at once). *@
+            <ms-field id="mf-admin" for="Input.IsGroupAdmin" type="checkbox" full-width="true"
+                      hint="Gruppen-Admins dürfen Mitglieder, Ausgaben und Einstellungen ändern."></ms-field>
+
+            @* As on the expense form: save, back and remove do not fit in one line of 390 px, so with Remove the way back on a
+               phone is the breadcrumb. "Entfernen" is short enough to stand beside "Speichern" there; the question of the
+               dialog says from what. *@
+            <ms-button-row id="mf-buttons">
+                <ms-button id="mf-save" kind="primary" icon="@(Model.IsExisting ? "save" : "plus")"
+                           label="@(Model.IsExisting ? "Speichern" : "Hinzufügen")"></ms-button>
+                <ms-button id="mf-back" kind="secondary" icon="back" label="Zurück"
+                           class="@(Model.IsExisting && Model.CanRemove ? "mat-d-none mat-d-sm-inline-flex" : null)"
+                           type="button" href="@Model.ListUrl"></ms-button>
+                @if (Model.IsExisting && Model.CanRemove)
+                {
+                    <ms-button id="mf-delete" kind="danger" icon="trash" label="Entfernen"
+                               handler="Delete"
+                               confirm="@($"„{Model.MemberName}“ wirklich aus der Gruppe entfernen?")"></ms-button>
+                }
+            </ms-button-row>
+        </ms-form>
+    </div>
+</section>

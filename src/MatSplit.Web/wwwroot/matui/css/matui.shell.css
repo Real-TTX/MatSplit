@@ -339,7 +339,12 @@ button.mat-nav__item:hover { background: var(--mat-surface-3); }
 }
 
 /* ---- The content side ---- */
+/* position: relative makes the content the box an absolutely placed element inside it is placed in. Without it a visually hidden caption
+   (mat-sr-only) or a table head hidden on a phone, far down a long page, was placed against the document and made the document as tall as
+   the content: invisible since the document is locked (SHELL-07), but focusing such an element or searching the page still scrolled the
+   locked document and slid the whole app out of the window. */
 .mat-main {
+  position: relative;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
@@ -535,6 +540,9 @@ html.mat-lock { overflow: hidden; }
   border: 1px solid var(--mat-border);
   border-radius: var(--mat-radius-lg);
 }
+/* The wide card of an assistant (FORM-26): 760 px at most, more air at the sides from 600 px. */
+.mat-auth__card--wide { width: min(760px, 100%); }
+@media (min-width: 600px) { .mat-auth__card--wide { padding-inline: var(--mat-space-8); } }
 .mat-auth__brand { display: flex; flex-direction: column; align-items: center; gap: var(--mat-space-3); text-align: center; }
 .mat-auth__brand .mat-logo { width: 56px; height: 56px; }
 
@@ -544,4 +552,23 @@ html.mat-lock { overflow: hidden; }
   .mat-crumbs a { display: block; min-width: 44px; line-height: 44px; text-align: center; }
   .mat-footer__links { row-gap: 0; }
   .mat-footer__links a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+}
+
+/* ---- Density compact (data-density="compact", the tokens are in matui.tokens.css): the menu's own spacing, which has no
+   property of its own yet ---- */
+:root[data-density="compact"] .mat-nav__brand { padding: 14px 14px 10px; }
+:root[data-density="compact"] .mat-nav__scroll { padding: 0 8px 8px; }
+:root[data-density="compact"] .mat-nav__group { padding: 14px 10px 4px; font-size: var(--mat-fs-xs); }
+:root[data-density="compact"] .mat-nav__list > li:first-child.mat-nav__group { padding-top: 4px; }
+:root[data-density="compact"] .mat-nav__foot { padding: 8px 8px calc(8px + var(--mat-safe-bottom)); gap: 4px; }
+:root[data-density="compact"] .mat-user { min-height: var(--mat-control-h); padding: 4px 8px; gap: 10px; }
+:root[data-density="compact"] .mat-avatar { width: 28px; height: 28px; font-size: var(--mat-fs-xs); }
+:root[data-density="compact"] .mat-page { padding-top: var(--mat-space-5); }
+/* the rows of the menu with a mouse - :where() keeps the weight of .mat-nav__item, so an app's --mat-nav-item-* still applies */
+@media (pointer: fine) {
+  :where(:root[data-density="compact"]) .mat-nav__item {
+    gap: var(--mat-nav-item-gap, 10px);
+    min-height: var(--mat-nav-item-height, 32px);
+    padding: 0 var(--mat-nav-item-pad-x, 10px);
+  }
 }

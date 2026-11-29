@@ -38,7 +38,7 @@ public class SplitFactory : WebApplicationFactory<Program>
     {
     }
 
-    protected SplitFactory(bool withKey, string? authority, bool reachable = true, string? adminPassword = null)
+    protected SplitFactory(bool withKey, string? authority, bool reachable = true, string? adminPassword = null, string? frameAncestors = null, string? publicUrl = null)
     {
         Environment.SetEnvironmentVariable(MatSplit.Web.Data.DbInitializer.AdminPasswordVariable, adminPassword);
         _authority = authority;
@@ -49,6 +49,11 @@ public class SplitFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable(MatPlatformSettings.ClientIdVariable, null);
         Environment.SetEnvironmentVariable(MatPlatformSettings.ClientSecretVariable, authority is null ? null : "test-secret");
         Environment.SetEnvironmentVariable(MatPlatformSettings.InternalUrlVariable, null);
+
+        // What MatOS sets when it installs MatSplit; every factory sets all three, so nothing is left over from the one before.
+        Environment.SetEnvironmentVariable(MatFrameAncestors.Variable, frameAncestors);
+        Environment.SetEnvironmentVariable(MatPlatformSettings.PublicUrlVariable, publicUrl);
+        Environment.SetEnvironmentVariable(MatPlatformSettings.AppInternalUrlVariable, null);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -122,6 +127,14 @@ public sealed class IdentityFactory() : SplitFactory(withKey: true, authority: I
 public sealed class HeadlessFactory() : SplitFactory(withKey: true, authority: IdentityFactory.Authority, adminPassword: HeadlessFactory.Password)
 {
     public const string Password = "Generated-0123456789";
+}
+
+/// <summary>Installed by MatOS: <c>MAT_FRAME_ANCESTORS</c> (MatOS may show MatSplit in its window) and <c>MAT_PUBLIC_URL</c> are set.</summary>
+public sealed class MatOsFactory() : SplitFactory(withKey: true, authority: null, frameAncestors: MatOsFactory.Origin, publicUrl: MatOsFactory.PublicUrl + "/")
+{
+    public const string Origin = "https://matos.example.com";
+
+    public const string PublicUrl = "https://split.example.com";
 }
 
 /// <summary>With <c>MATIDENTITY_AUTHORITY</c> pointing at an address where nothing answers (MatIdentity is down).</summary>

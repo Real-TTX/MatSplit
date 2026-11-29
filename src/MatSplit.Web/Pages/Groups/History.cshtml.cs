@@ -10,12 +10,13 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 namespace MatSplit.Web.Pages.Groups;
 
 /// <summary>
-/// Activity log of one group, rendered as a mobile first activity feed (see the
-/// mockup screen "Aktivitaeten"). The coarse category pills (Alle / Ausgaben /
-/// Zahlungen / Beitritte) map onto the existing history actions and entity types
-/// and drive the very same <c>search</c>/<c>action</c> query parameters that the
-/// desktop toolbar uses, so no service change is needed. The toolbar stays as a
-/// desktop only addition for free text search, date range and sort order.
+/// Activity log of one group, rendered as a mobile first activity feed: rows of
+/// the item list grouped by day (who did what, the subject, the time, the
+/// amount). The toolbar holds every tool (LIST-02, LIST-03): the free text search
+/// in the bar, the type (Alle / Ausgaben / Zahlungen / Mitglieder, radios), the
+/// action and the date range in the Filter dialog, the order in the Sort dialog.
+/// The type maps onto the entity types and drives the very same <c>search</c>
+/// parameter of the service, so no service change is needed.
 /// </summary>
 public class HistoryModel(
     CurrentUserService currentUser,
@@ -24,16 +25,31 @@ public class HistoryModel(
 {
     private const int PageSizeValue = Paging.DefaultPageSize;
 
-    /// <summary>Pill values carried in <c>?filter=</c>.</summary>
+    /// <summary>
+    /// The values of the type in <c>?filter=</c>. "Alle" is no filter: the address has no <c>filter</c> then, so the toolbar does
+    /// not count it as a tool in effect. Its radio sends <see cref="FilterAll"/> (the field draws no radio with an empty value as
+    /// checked), and the page answers that with the address without the filter.
+    /// </summary>
     public const string FilterAll = "all";
     public const string FilterExpenses = "expenses";
     public const string FilterPayments = "payments";
+    public const string FilterMembers = "members";
+
+    /// <summary>
+    /// The former "Beitritte" pill. It duplicated the action filter of the toolbar ("Beigetreten"), so the type is
+    /// "Mitglieder" now; an old link with <c>?filter=joins</c> leads to that type.
+    /// </summary>
     public const string FilterJoins = "joins";
 
     private static readonly string[] MonthNames =
     [
         "Januar", "Februar", "März", "April", "Mai", "Juni",
         "Juli", "August", "September", "Oktober", "November", "Dezember"
+    ];
+
+    private static readonly string[] DayNames =
+    [
+        "Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"
     ];
 
     [BindProperty(SupportsGet = true, Name = "groupId")]
@@ -46,7 +62,7 @@ public class HistoryModel(
     [BindProperty(SupportsGet = true, Name = "action")]
     public string? ActionFilter { get; set; }
 
-    /// <summary>Category pill, one of all/expenses/payments/joins.</summary>
+    /// <summary>The type of the feed, one of expenses/payments/members or none (all; joins: the former pill, led to members).</summary>
     [BindProperty(SupportsGet = true, Name = "filter")]
     public string? Filter { get; set; }
 
@@ -77,17 +93,40 @@ public class HistoryModel(
 
     public List<SelectListItem> SortOptions { get; } = [];
 
+    /// <summary>The radios of the type in the Filter dialog: Alle, Ausgaben, Zahlungen, Mitglieder (the current one checked).</summary>
+    public List<SelectListItem> TypeOptions { get; } = [];
+
     /// <summary>True for group admins, drives the group settings tab.</summary>
     public bool CanManage { get; private set; }
 
-    /// <summary>The active pill, defaulted and lower cased.</summary>
+    /// <summary>The active type, defaulted and lower cased.</summary>
     public string ActiveFilter => Filter?.Trim().ToLowerInvariant() switch
     {
         FilterExpenses => FilterExpenses,
         FilterPayments => FilterPayments,
-        FilterJoins => FilterJoins,
+        FilterMembers or FilterJoins => FilterMembers,
         _ => FilterAll
     };
+
+    /// <summary>True while a search, a filter or the type narrows the feed (the empty state then offers the reset).</summary>
+    public bool HasToolsInEffect =>
+        !string.IsNullOrWhiteSpace(Search)
+        || !string.IsNullOrWhiteSpace(ActionFilter)
+        || FromDate.HasValue
+        || ToDate.HasValue
+        || ActiveFilter != FilterAll;
+
+    /// <summary>The feed is grouped by day only while it is sorted by time; sorted by action or person it is one list.</summary>
+    public bool GroupByDay => (Sort?.Trim().ToLowerInvariant() ?? string.Empty) is "" or "date_desc" or "date";
+
+    /// <summary>The entries of the page under the day they happened on (local time), in the order of the page.</summary>
+    public IReadOnlyList<FeedDay> Days => GroupDays(Entries, DateTime.Now.Date);
+
+    /// <summary>The group overview, the way back from an empty log.</summary>
+    public string GroupUrl => "/Groups/Details?groupId=" + GroupId.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>The log without any tool (the reset of the empty state).</summary>
+    public string ResetUrl => "/Groups/History?groupId=" + GroupId.ToString(CultureInfo.InvariantCulture);
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
@@ -108,6 +147,14 @@ public class HistoryModel(
         }
 
         Group = group;
+
+        // "Alle" of the Filter dialog (filter=all), an old link of the pill (filter=joins) or an unknown type: the address that
+        // names the type the way the toolbar counts it, so the Filter button, the chip and the radios say the same.
+        if (NormalizedFilterUrl() is { } normalized)
+        {
+            return Redirect(normalized);
+        }
+
         CanManage = await currentUser.CanManageGroupAsync(GroupId, cancellationToken);
 
         await LoadResultAsync(cancellationToken);
@@ -117,9 +164,24 @@ public class HistoryModel(
         return Page();
     }
 
-    /// <summary>Url of a category pill, keeping every other active filter.</summary>
+    /// <summary>Url of the feed with this type, keeping every other active filter.</summary>
     public string BuildFilterUrl(string filter)
         => "/Groups/History?" + string.Join('&', BuildQueryParts(filter));
+
+    /// <summary>
+    /// The address with the type as the toolbar counts it, or null when <c>?filter=</c> already is one: none for all, members for
+    /// the former joins. The page stays the same.
+    /// </summary>
+    public string? NormalizedFilterUrl()
+    {
+        if (string.IsNullOrEmpty(Filter) || Filter is FilterExpenses or FilterPayments or FilterMembers)
+        {
+            return null;
+        }
+
+        var url = BuildFilterUrl(ActiveFilter);
+        return PageNumber > 1 ? url + "&page=" + PageNumber.ToString(CultureInfo.InvariantCulture) : url;
+    }
 
     /// <summary>Url template for ms-pagination, keeps all active filters.</summary>
     public string BuildPageUrl()
@@ -153,6 +215,88 @@ public class HistoryModel(
         return local.Day.ToString(CultureInfo.InvariantCulture)
             + ". " + MonthNames[local.Month - 1]
             + " " + local.Year.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Heading of a day of the feed: "Heute", "Gestern", "Montag, 23. November" (with the year when it is another one).</summary>
+    public static string DayLabel(DateTime localDate, DateTime today)
+    {
+        var day = localDate.Date;
+
+        if (day == today.Date)
+        {
+            return "Heute";
+        }
+
+        if (day == today.Date.AddDays(-1))
+        {
+            return "Gestern";
+        }
+
+        var label = DayNames[(int)day.DayOfWeek] + ", "
+            + day.Day.ToString(CultureInfo.InvariantCulture) + ". " + MonthNames[day.Month - 1];
+
+        return day.Year == today.Year ? label : label + " " + day.Year.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The time of an entry in the feed: "14:30" under a day, the full <see cref="RelativeTime"/> in a list that is not grouped.</summary>
+    public string FeedTime(DateTime utc)
+        => GroupByDay ? ToLocal(utc).ToString("HH:mm", CultureInfo.InvariantCulture) : RelativeTime(utc);
+
+    /// <summary>Machine readable time of an entry (the <c>datetime</c> of <c>time</c>).</summary>
+    public static string IsoTime(DateTime utc)
+        => ToLocal(utc).ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>Puts the entries under the local day they happened on, keeping their order (newest or oldest first).</summary>
+    public static IReadOnlyList<FeedDay> GroupDays(IEnumerable<HistoryEntry> entries, DateTime today)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var days = new List<(DateTime Date, List<HistoryEntry> Entries)>();
+
+        foreach (var entry in entries)
+        {
+            var date = ToLocal(entry.CreateDate).Date;
+
+            if (days.Count == 0 || days[^1].Date != date)
+            {
+                days.Add((date, []));
+            }
+
+            days[^1].Entries.Add(entry);
+        }
+
+        return [.. days.Select(day => new FeedDay(day.Date, DayLabel(day.Date, today), day.Entries))];
+    }
+
+    /// <summary>
+    /// The second line of a feed entry: the quoted subject („Pizza am Strand“), else the summary when it says more than
+    /// the sentence ("Einladung per Link wurde aktiviert."). Null when it would only repeat the person or the amount.
+    /// </summary>
+    public static string? FeedDetail(HistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var title = FeedTitle(entry);
+
+        if (title is not null)
+        {
+            return string.Equals(title, ActorName(entry), StringComparison.OrdinalIgnoreCase) ? null : "„" + title + "“";
+        }
+
+        var summary = entry.Summary?.Trim();
+
+        if (string.IsNullOrEmpty(summary))
+        {
+            return null;
+        }
+
+        if (FeedAmount(entry) is not null)
+        {
+            // "Ausgleichszahlung von Anna an Ben über 12.50 EUR verbucht." keeps who paid whom; "Zahlung über …" says nothing more.
+            var cut = summary.IndexOf(" über ", StringComparison.Ordinal);
+            var head = cut > 0 ? summary[..cut] : summary;
+            return head.Contains(' ', StringComparison.Ordinal) ? head : null;
+        }
+
+        return summary;
     }
 
     /// <summary>German label of an action constant (drives the toolbar dropdown).</summary>
@@ -390,11 +534,11 @@ public class HistoryModel(
     }
 
     /// <summary>
-    /// Maps the active pill onto the existing service parameters. A pill only
-    /// fills a slot the desktop toolbar left empty, so an explicit search or
-    /// action from the toolbar always wins. The service already treats
-    /// <c>search</c> as a match against the entity type, which is exactly what
-    /// the "Ausgaben"/"Zahlungen" categories need.
+    /// Maps the active type onto the existing service parameters. A type
+    /// only fills the search the toolbar left empty, so an explicit search from
+    /// the toolbar always wins. The service already treats <c>search</c> as a
+    /// match against the entity type, which is exactly what the types
+    /// "Ausgaben", "Zahlungen" and "Mitglieder" need.
     /// </summary>
     private (string? Search, string? Action) ResolveFilter()
     {
@@ -417,10 +561,10 @@ public class HistoryModel(
                 }
 
                 break;
-            case FilterJoins:
-                if (string.IsNullOrWhiteSpace(action))
+            case FilterMembers:
+                if (string.IsNullOrWhiteSpace(search))
                 {
-                    action = HistoryService.Actions.Joined;
+                    search = HistoryService.EntityTypes.GroupMember;
                 }
 
                 break;
@@ -445,6 +589,11 @@ public class HistoryModel(
 
     private async Task BuildOptionsAsync(CancellationToken cancellationToken)
     {
+        AddType(FilterAll, "Alle");
+        AddType(FilterExpenses, "Ausgaben");
+        AddType(FilterPayments, "Zahlungen");
+        AddType(FilterMembers, "Mitglieder");
+
         var actions = await history.ListActionsAsync(GroupId, cancellationToken);
 
         foreach (var action in actions)
@@ -465,6 +614,16 @@ public class HistoryModel(
         AddSort(currentSort, "action_desc", "Aktion (Z-A)");
         AddSort(currentSort, "user", "Person (A-Z)");
         AddSort(currentSort, "user_desc", "Person (Z-A)");
+    }
+
+    private void AddType(string value, string text)
+    {
+        TypeOptions.Add(new SelectListItem
+        {
+            Value = value,
+            Text = text,
+            Selected = string.Equals(ActiveFilter, value, StringComparison.Ordinal)
+        });
     }
 
     private void AddSort(string currentSort, string value, string text)
@@ -497,4 +656,10 @@ public class HistoryModel(
     /// <param name="Cents">Value in cents for <c>ms-money</c>.</param>
     /// <param name="Currency">Iso currency code, EUR when unknown.</param>
     public sealed record FeedMoney(long Cents, string Currency);
+
+    /// <summary>One day of the feed.</summary>
+    /// <param name="Date">The local date.</param>
+    /// <param name="Label">"Heute", "Gestern" or the weekday and date.</param>
+    /// <param name="Entries">The entries of that day, in the order of the page.</param>
+    public sealed record FeedDay(DateTime Date, string Label, IReadOnlyList<HistoryEntry> Entries);
 }

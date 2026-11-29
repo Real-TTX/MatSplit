@@ -3,8 +3,8 @@
 
    The shell and the controls (theme button, drawer, dialogs, confirm, tabs, validation, dependent
    fields, clipboard, toasts) are MatUi (matui/matui.js). What is left here is what only MatSplit does:
-   the colour of the system bars, the installed app on iOS and Android, the Web Share button and the
-   comma in money fields (the camera for the receipt is receipt-capture.js).
+   the service worker, the colour of the system bars, the installed app on iOS and Android, the Web Share
+   button and the comma in money fields (the camera for the receipt is receipt-capture.js).
    ========================================================================== */
 (function () {
     'use strict';
@@ -193,9 +193,32 @@
         });
     }
 
+    /* --------------------------- service worker -------------------------- */
+
+    /*
+        sw.js caches the shell and keeps the app usable offline (offline.html, the outbox of offline-sync.js). It is
+        registered after the page has loaded, so it never competes with the first paint.
+    */
+    function initServiceWorker() {
+        if (!('serviceWorker' in navigator)) {
+            return;
+        }
+
+        function register() {
+            navigator.serviceWorker.register('/sw.js').catch(function () { });
+        }
+
+        if (document.readyState === 'complete') {
+            register();
+        } else {
+            window.addEventListener('load', register);
+        }
+    }
+
     /* -------------------------------- boot ------------------------------- */
 
     function init() {
+        initServiceWorker();
         initStandalone();
         initThemeColor();
         initKeyboard();

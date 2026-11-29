@@ -1,96 +1,90 @@
 @page
 @model MatSplit.Web.Pages.Admin.IndexModel
+@{
+    var expenses = Model.MainTotal(Model.ExpenseTotals);
+    var payments = Model.MainTotal(Model.PaymentTotals);
+}
 
-<div class="mat-stack">
-    <div class="mat-grid mat-grid--3">
-        <ms-card id="tile-users" title="Benutzer" icon="users" tone="accent" href="/Admin/Users">
-            <dl class="mat-kv ms-kv--tile">
-                <dt>Aktiv</dt>
-                <dd>@Model.UserCount</dd>
-                <dt>Administratoren</dt>
-                <dd>@Model.AdminCount</dd>
-                <dt>Anonym</dt>
-                <dd>@Model.AnonymousCount</dd>
-                <dt>Gel&#246;scht</dt>
-                <dd>@Model.DeletedUserCount</dd>
-            </dl>
-        </ms-card>
+<div class="mat-stack mat-stack--lg">
+    <ms-stats id="admin-stats">
+        <ms-stat id="admin-stat-users" label="Benutzer" value="@MsHtml.FormatCount(Model.UserCount)" icon="user"
+                 delta="@Model.UserDeltaText" href="/Admin/Users"></ms-stat>
+        <ms-stat id="admin-stat-groups" label="Gruppen" value="@MsHtml.FormatCount(Model.GroupCount)" icon="users"
+                 delta="@IndexModel.Count(Model.MembershipCount, "Mitgliedschaft", "Mitgliedschaften")" href="/Admin/Groups"></ms-stat>
+        <ms-stat id="admin-stat-expenses" label="Ausgaben" cents="@expenses.Cents" currency="@expenses.Currency" icon="expense"
+                 delta="@Model.ExpenseDeltaText"></ms-stat>
+        <ms-stat id="admin-stat-payments" label="Zahlungen" cents="@payments.Cents" currency="@payments.Currency" icon="ausgleich"
+                 delta="@Model.PaymentDeltaText"></ms-stat>
+        <ms-stat id="admin-stat-sessions" label="Sitzungen" value="@MsHtml.FormatCount(Model.ActiveSessionCount)" icon="key"
+                 delta="@($"aktiv · {MsHtml.FormatCount(Model.SessionCount)} insgesamt")"></ms-stat>
+        <ms-stat id="admin-stat-storage" label="Speicher" value="@Model.StorageSizeText" icon="hard-drive"
+                 delta="@($"{IndexModel.Count(Model.ReceiptCount, "Beleg", "Belege")} · {Model.ReceiptSizeText}")"></ms-stat>
+    </ms-stats>
 
-        <ms-card id="tile-groups" title="Gruppen" icon="group" href="/Admin/Groups">
-            <dl class="mat-kv ms-kv--tile">
-                <dt>Aktiv</dt>
-                <dd>@Model.GroupCount</dd>
-                <dt>Mitgliedschaften</dt>
-                <dd>@Model.MembershipCount</dd>
-                <dt>Gel&#246;scht</dt>
-                <dd>@Model.DeletedGroupCount</dd>
-            </dl>
-        </ms-card>
-
-        <ms-card id="tile-expenses" title="Ausgaben" icon="expense">
-            <dl class="mat-kv ms-kv--tile">
-                <dt>Anzahl</dt>
-                <dd>@Model.ExpenseCount</dd>
-                <dt>Summe</dt>
-                <dd><ms-money cents="@Model.ExpenseTotalCents" currency="@Model.Config.DefaultCurrency" strong="true"></ms-money></dd>
-                <dt>Belege</dt>
-                <dd>@Model.ReceiptCount (@Model.ReceiptSizeText)</dd>
-            </dl>
-        </ms-card>
-
-        <ms-card id="tile-payments" title="Zahlungen" icon="paypal">
-            <dl class="mat-kv ms-kv--tile">
-                <dt>Anzahl</dt>
-                <dd>@Model.PaymentCount</dd>
-                <dt>Summe</dt>
-                <dd><ms-money cents="@Model.PaymentTotalCents" currency="@Model.Config.DefaultCurrency" strong="true"></ms-money></dd>
-                <dt>Historie</dt>
-                <dd>@Model.HistoryCount @(Model.HistoryCount == 1 ? "Eintrag" : "Einträge")</dd>
-            </dl>
-        </ms-card>
-
-        <ms-card id="tile-sessions" title="Sitzungen" icon="user">
-            <dl class="mat-kv ms-kv--tile">
-                <dt>Aktiv</dt>
-                <dd>@Model.ActiveSessionCount</dd>
-                <dt>Gesamt</dt>
-                <dd>@Model.SessionCount</dd>
-                <dt>Laufzeit</dt>
-                <dd>@Model.Config.SessionLifetimeDays Tage</dd>
-            </dl>
-        </ms-card>
-
-        <ms-card id="tile-config" title="Konfiguration" icon="settings" href="/Admin/Settings">
-            <dl class="mat-kv ms-kv--tile">
-                <dt>App-Name</dt>
-                <dd>@Model.Config.AppName</dd>
-                <dt>W&#228;hrung</dt>
-                <dd>@Model.Config.DefaultCurrency</dd>
-                <dt>Einladungslinks</dt>
-                <dd>@(Model.Config.AllowAnonymousJoin ? "erlaubt" : "gesperrt")</dd>
-                <dt>Beleg-Limit</dt>
-                <dd>@Model.Config.MaxReceiptSizeMb MB</dd>
-            </dl>
-        </ms-card>
-    </div>
-
-    <ms-card id="admin-system" title="System" subtitle="Laufzeitumgebung und Datenbestand" icon="info">
-        <dl class="mat-kv">
-            <dt>Version</dt>
-            <dd>@Model.Version</dd>
-            <dt>Umgebung</dt>
-            <dd>@Model.EnvironmentName</dd>
-            <dt>Datenbankgr&#246;&#223;e</dt>
-            <dd>@Model.DatabaseSizeText</dd>
-            <dt>Belegspeicher</dt>
-            <dd>@Model.ReceiptSizeText</dd>
-        </dl>
+    <ms-card id="admin-system" title="System & Konfiguration" icon="settings"
+             header-action-url="/Admin/Settings" header-action-icon="edit" header-action-label="Einstellungen bearbeiten">
+        <div class="mat-cols">
+            <section class="mat-col-12 mat-col-md-6" aria-labelledby="admin-config-title">
+                <h3 id="admin-config-title" class="mat-fs-sm mat-fw-strong mat-text-muted mat-mb-3">Konfiguration</h3>
+                <dl class="mat-kv">
+                    <dt>Anwendungsname</dt>
+                    <dd>@Model.Config.AppName</dd>
+                    <dt>Standardwährung</dt>
+                    <dd>@Model.Config.DefaultCurrency</dd>
+                    <dt>Einladungslinks</dt>
+                    <dd>
+                        @if (Model.Config.AllowAnonymousJoin)
+                        {
+                            <ms-pill tone="ok" text="Erlaubt"></ms-pill>
+                        }
+                        else
+                        {
+                            <ms-pill tone="warn" text="Gesperrt"></ms-pill>
+                        }
+                    </dd>
+                    <dt>Sitzungsdauer</dt>
+                    <dd>@IndexModel.Count(Model.Config.SessionLifetimeDays, "Tag", "Tage")</dd>
+                    <dt>Belege</dt>
+                    <dd>
+                        bis @Model.Config.MaxReceiptSizeMb MB
+                        @if (Model.Config.CompressReceipts)
+                        {
+                            <span class="mat-text-muted">· Fotos auf @Model.Config.ReceiptTargetKb KB verkleinert</span>
+                        }
+                        else
+                        {
+                            <span class="mat-text-muted">· Fotos in Originalgröße</span>
+                        }
+                    </dd>
+                </dl>
+            </section>
+            <section class="mat-col-12 mat-col-md-6" aria-labelledby="admin-runtime-title">
+                <h3 id="admin-runtime-title" class="mat-fs-sm mat-fw-strong mat-text-muted mat-mb-3">System</h3>
+                <dl class="mat-kv">
+                    <dt>Version</dt>
+                    <dd class="mat-mono">@Model.Version</dd>
+                    <dt>Umgebung</dt>
+                    <dd>@Model.EnvironmentName</dd>
+                    <dt>Datenbank</dt>
+                    <dd>@Model.DatabaseSizeText</dd>
+                    <dt>Belegspeicher</dt>
+                    <dd>@Model.ReceiptSizeText <span class="mat-text-muted">· @IndexModel.Count(Model.ReceiptCount, "Beleg", "Belege")</span></dd>
+                    <dt>Historie</dt>
+                    <dd>@IndexModel.Count(Model.HistoryCount, "Eintrag", "Einträge")</dd>
+                    @if (Model.DeletedText is { } deleted)
+                    {
+                        <dt>Gelöscht</dt>
+                        <dd>@deleted</dd>
+                    }
+                </dl>
+            </section>
+        </div>
+        <ms-card-foot>
+            <span class="mat-text-muted mat-fs-sm mat-text-break">Daten in <span class="mat-mono">@Model.DataRoot</span></span>
+        </ms-card-foot>
     </ms-card>
 
-    <div class="mat-row">
-        <ms-button id="admin-go-users" kind="primary" icon="users" label="Benutzer verwalten" href="/Admin/Users"></ms-button>
+    <ms-actions id="admin-actions">
         <ms-button id="admin-go-merge" kind="secondary" icon="merge" label="Benutzer zusammenführen" href="/Admin/Users/Merge"></ms-button>
-        <ms-button id="admin-go-groups" kind="secondary" icon="group" label="Gruppen" href="/Admin/Groups"></ms-button>
-        <ms-button id="admin-go-settings" kind="secondary" icon="settings" label="Einstellungen" href="/Admin/Settings"></ms-button>
-    </div>
+    </ms-actions>
 </div>

@@ -1,0 +1,78 @@
+@model MatSplit.Web.Pages.Groups.MemberBalanceListView
+@* The members of a group with their saldo (LIST-15): the initials (a ring for the signed in user), the name, the role as a
+   pill, how many people a member stands for, optionally what they paid and their share, and the saldo at the end, green
+   when they get money back and red when they owe, said in words for screen readers. A row that opens the edit page of
+   the member is a link with the arrow; the public read-only view shows plain rows. *@
+@{
+    async Task Content(MatSplit.Web.Pages.Groups.MemberBalanceView member, bool link)
+    {
+        var hasRoles = Model.ShowRoles && (member.IsAdmin || member.IsGuest);
+        var hasPeople = member.ShareFactor > 1;
+        var state = member.BalanceCents switch
+        {
+            > 0 => "bekommt Geld zurück",
+            < 0 => "schuldet Geld",
+            _ => "ausgeglichen"
+        };
+
+        <span class="mat-item__lead"><ms-avatar name="@member.Name" you="@member.IsYou"></ms-avatar></span>
+        <span class="mat-item__body">
+            <span class="mat-item__title">
+                @member.Name
+                @if (member.IsYou)
+                {
+                    <span class="mat-muted">(du)</span>
+                }
+            </span>
+            @if (hasRoles || hasPeople)
+            {
+                <span class="mat-item__text">
+                    @if (Model.ShowRoles && member.IsAdmin)
+                    {
+                        <ms-pill tone="accent" text="Admin"></ms-pill>
+                    }
+                    @if (Model.ShowRoles && member.IsGuest)
+                    {
+                        <ms-pill tone="plain" text="Gast"></ms-pill>
+                    }
+                    @if (hasPeople)
+                    {
+                        <span class="mat-tag">@member.ShareFactor Personen</span>
+                    }
+                </span>
+            }
+            @if (Model.ShowFigures)
+            {
+                <span class="mat-item__text">
+                    <span class="mat-nowrap">Bezahlt <ms-money cents="@member.ExpensesPaidCents" currency="@Model.Currency"></ms-money></span>
+                    · <span class="mat-nowrap">Anteil <ms-money cents="@member.ShareCents" currency="@Model.Currency"></ms-money></span>
+                </span>
+            }
+        </span>
+        <span class="mat-item__end">
+            <span class="mat-item__note mat-item__note--strong mat-fs-md">
+                <ms-money cents="@member.BalanceCents" currency="@Model.Currency" show-sign="true"></ms-money><span class="mat-sr-only">, @state</span>
+            </span>
+            @if (link)
+            {
+                <ms-icon name="chevron-right" class="mat-item__chevron"></ms-icon>
+            }
+        </span>
+    }
+}
+<ul class="mat-itemlist@(Model.Inset ? " mat-itemlist--inset" : string.Empty)" id="@Model.Id" aria-label="@Model.Label">
+    @foreach (var member in Model.Rows)
+    {
+        @* with the figures a row may wrap, so that no amount is cut *@
+        <li class="@(Model.ShowFigures ? "mat-item mat-item--wrap" : "mat-item")">
+            @if (!string.IsNullOrWhiteSpace(member.Url))
+            {
+                <a class="mat-item__main" href="@member.Url">@{ await Content(member, link: true); }</a>
+            }
+            else
+            {
+                <div class="mat-item__main">@{ await Content(member, link: false); }</div>
+            }
+        </li>
+    }
+</ul>

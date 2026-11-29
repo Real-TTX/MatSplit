@@ -1,28 +1,23 @@
 @page
 @model MatSplit.Web.Pages.AccessDeniedModel
 
-<ms-card id="denied-card" title="Kein Zugriff" subtitle="Fehler 403" icon="warning">
-    <div class="mat-stack">
-    <p>@Model.Reason</p>
+@* A page without a menu: the empty state of MatUi says why, the buttons lead back (the one way most people want first). *@
+<ms-empty-state id="denied-state" icon="shield" title="Kein Zugriff" text="@Model.Reason" class="mat-py-2"></ms-empty-state>
 
-    @if (Model.IsAnonymousUser)
+@if (Model.IsAnonymousUser)
+{
+    <ms-alert id="denied-guest" tone="info" title="Gastzugang">
+        Du bist als Gast über einen Einladungslink angemeldet. Unter <a href="/Account/Profile">Konto</a> kannst du dein
+        Konto mit E-Mail und Passwort sichern; dann bist du nicht mehr auf den Link angewiesen.
+    </ms-alert>
+}
+
+<ms-button-row id="denied-buttons" divider="false">
+    @if (Model.SafeReturnUrl is not null)
     {
-        <ms-alert id="denied-guest" tone="info" title="Gastzugang">
-            Du bist als Gast &#252;ber einen Einladungslink angemeldet. Unter <em>Konto</em> kannst
-            du dein Konto mit E-Mail und Passwort sichern und erweitern.
-        </ms-alert>
+        <ms-button id="denied-back" kind="primary" icon="back" label="Zurück"
+                   type="button" href="@Model.SafeReturnUrl" full-width="true"></ms-button>
     }
-
-    <div class="mat-row">
-        @if (!string.IsNullOrWhiteSpace(Model.SafeReturnUrl))
-        {
-            <ms-button id="denied-back" kind="primary" icon="back" label="@("Zur\u00fcck")"
-                       type="button" href="@Model.SafeReturnUrl"></ms-button>
-        }
-        <ms-button id="denied-groups" kind="secondary" icon="group" label="Meine Gruppen"
-                   type="button" href="/Groups"></ms-button>
-        <ms-button id="denied-profile" kind="ghost" icon="user" label="Konto"
-                   type="button" href="/Account/Profile"></ms-button>
-    </div>
-    </div>
-</ms-card>
+    <ms-button id="denied-groups" kind="@(Model.SafeReturnUrl is null ? "primary" : "secondary")" icon="users"
+               label="Zu meinen Gruppen" type="button" href="/Groups" full-width="true"></ms-button>
+</ms-button-row>

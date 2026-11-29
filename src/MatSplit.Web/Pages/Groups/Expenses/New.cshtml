@@ -1,0 +1,42 @@
+@page
+@using MatSplit.Web.Pages.Groups
+@model MatSplit.Web.Pages.Groups.Expenses.NewModel
+@* "Neue Ausgabe" without a group: with one group of the user the page model goes straight to its expense editor, so this page only
+   shows the choice between several groups, or the way to a first group. A group is the tile with its initials, as on its card
+   in "Meine Gruppen" (a round avatar is a person). *@
+
+@if (Model.Choices.Count == 0)
+{
+    <ms-empty-state id="new-expense-empty" framed="true"
+                    title="Noch keine Gruppe"
+                    text="@(Model.CanCreateGroup ? "Eine Ausgabe gehört immer zu einer Gruppe. Lege eine Gruppe an, lade deine Leute ein und trage dann die Ausgabe ein." : "Eine Ausgabe gehört immer zu einer Gruppe. Über einen Einladungslink kommst du in eine Gruppe.")"
+                    icon="group"
+                    action-url="@(Model.CanCreateGroup ? "/Groups/Edit" : null)"
+                    action-label="Neue Gruppe"></ms-empty-state>
+}
+else
+{
+    <section class="mat-stack mat-stack--sm" aria-labelledby="new-expense-groups-title">
+        <h2 class="mat-itemlist__header" id="new-expense-groups-title">Deine Gruppen</h2>
+        <ul class="mat-itemlist mat-itemlist--inset mat-itemlist--lines-inset" id="new-expense-groups" aria-labelledby="new-expense-groups-title">
+            @foreach (var choice in Model.Choices)
+            {
+                <li class="mat-item">
+                    <a class="mat-item__main" href="@NewModel.EditorUrl(choice.Id)">
+                        <span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--accent ms-grouplist__tile" aria-hidden="true">@GroupText.Initials(choice.Name)</span></span>
+                        <span class="mat-item__body">
+                            <span class="mat-item__title">@choice.Name</span>
+                            <span class="mat-item__text">
+                                @choice.MemberCount @(choice.MemberCount == 1 ? "Mitglied" : "Mitglieder")
+                                · Dein Saldo <ms-money cents="@choice.OwnBalanceCents" currency="@choice.Currency" show-sign="true"></ms-money>
+                            </span>
+                        </span>
+                        <span class="mat-item__end">
+                            <ms-icon name="chevron-right" class="mat-item__chevron"></ms-icon>
+                        </span>
+                    </a>
+                </li>
+            }
+        </ul>
+    </section>
+}

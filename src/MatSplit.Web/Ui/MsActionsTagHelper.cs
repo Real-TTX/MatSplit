@@ -48,6 +48,11 @@ public sealed class MsActionsTagHelper : MsTagHelperBase
             wrap.InnerHtml.AppendHtml(button);
         }
 
+        foreach (var button in row.End)
+        {
+            wrap.InnerHtml.AppendHtml(button);
+        }
+
         MsHtml.CopyAttributes(output, wrap);
 
         IHtmlContent result = wrap;

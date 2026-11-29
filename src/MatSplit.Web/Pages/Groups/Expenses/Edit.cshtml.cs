@@ -46,6 +46,17 @@ public sealed class EditModel(
 
     public bool IsExisting => Id is > 0;
 
+    /// <summary>
+    /// The description as it is stored (loaded on GET and POST of an existing expense), null for a new one. Delete removes the
+    /// stored row, so its question names this one, not the text of a form that came back with an error.
+    /// </summary>
+    public string? StoredDescription { get; private set; }
+
+    /// <summary>The question before Delete names the stored expense (FORM-11).</summary>
+    public string DeleteQuestion => string.IsNullOrWhiteSpace(StoredDescription)
+        ? "Ausgabe wirklich löschen?"
+        : $"Ausgabe „{StoredDescription.Trim()}“ wirklich löschen?";
+
     public int MaxReceiptSizeMb { get; private set; } = 10;
 
     /// <summary>Whether the browser should shrink receipt photos before upload.</summary>
@@ -56,6 +67,19 @@ public sealed class EditModel(
 
     /// <summary>Categories already used in this group, shown as a hint.</summary>
     public string? CategoryHint { get; private set; }
+
+    /// <summary>
+    /// Categories already used in this group (at most <see cref="MaxCategoryPicks"/>), offered as quick picks under the
+    /// category field; js/expense-split.js shows them and fills the field with one tap.
+    /// </summary>
+    public IReadOnlyList<string> Categories { get; private set; } = [];
+
+    /// <summary>How many used categories are offered as quick picks.</summary>
+    public const int MaxCategoryPicks = 10;
+
+    /// <summary>Hint of the receipt upload of a new expense: the camera and, when it is on, the compression.</summary>
+    public string ReceiptHint => "Foto direkt mit der Kamera aufnehmen oder eine Datei wählen."
+        + (CompressReceipts ? $" Bilder werden vor dem Hochladen auf ca. {ReceiptTargetKb} KB verkleinert." : string.Empty);
 
     /// <summary>
     /// Back target: the group hub with the transactions panel open. The hub
@@ -70,12 +94,25 @@ public sealed class EditModel(
     public IReadOnlyList<ShareModeOption> ShareModeOptions { get; } =
     [
         new(ExpenseShareModes.Equal, "Gleichmäßig nach Anteilen",
-            "Alle Mitglieder nach Personenzahl der Gruppe."),
+            "Alle, nach Personenzahl der Gruppe."),
         new(ExpenseShareModes.Factors, "Individuelle Anteile",
-            "Beteiligte wählen, je Anteil die Anzahl Personen."),
+            "Wer dabei ist, für wie viele Personen."),
         new(ExpenseShareModes.Amounts, "Feste Beträge",
-            "Fester Betrag je Person; Summe = Gesamtbetrag.")
+            "Ein fester Betrag je Person.")
     ];
+
+    /// <summary>The split modes as cards to choose (<c>ms-field type="choices"</c>): value, label and the line under it.</summary>
+    public IReadOnlyList<MsChoice> ShareModeChoices => [.. ShareModeOptions.Select(x => new MsChoice(x.Value, x.Label, x.Hint))];
+
+    /// <summary>
+    /// How many persons a member stands for in the group (at least 1): the weight of the split of the group, which the preview
+    /// of "Gleichmäßig nach Anteilen" uses.
+    /// </summary>
+    public int GroupFactor(long userId) => Math.Max(1, Members.FirstOrDefault(x => x.UserId == userId)?.ShareFactor ?? 1);
+
+    /// <summary>"1 Person", "3 Personen".</summary>
+    public static string PersonsText(int count)
+        => count == 1 ? "1 Person" : count.ToString(CultureInfo.InvariantCulture) + " Personen";
 
     /// <summary>Receipt card model, rendered by the _ReceiptPreview partial.</summary>
     public ReceiptPreviewModel ReceiptPreview => new()
@@ -107,6 +144,7 @@ public sealed class EditModel(
             }
 
             FillInput(expense);
+            StoredDescription = expense.Description;
             Receipts = expense.Receipts.OrderBy(x => x.Id).ToList();
         }
         else
@@ -138,6 +176,7 @@ public sealed class EditModel(
                 return NotFound();
             }
 
+            StoredDescription = existing.Description;
             Receipts = existing.Receipts.OrderBy(x => x.Id).ToList();
         }
         else
@@ -203,6 +242,10 @@ public sealed class EditModel(
         else if (wasInsert)
         {
             this.Flash("Die Ausgabe wurde angelegt. Jetzt können Belege hinzugefügt werden.");
+        }
+        else if (receipt is { Length: > 0 })
+        {
+            this.Flash("Die Ausgabe und der Beleg wurden gespeichert.");
         }
         else
         {
@@ -366,6 +409,7 @@ public sealed class EditModel(
         MenuGroups = await GroupMenu.BuildAsync(groups, currentUser, currentUser.RequireUserId(), cancellationToken);
 
         var categories = await expenses.ListCategoriesAsync(GroupId, cancellationToken);
+        Categories = [.. categories.Take(MaxCategoryPicks)];
         CategoryHint = categories.Count == 0
             ? "Optional, zum Beispiel Essen, Unterkunft oder Fahrt."
             : "Bereits verwendet: " + string.Join(", ", categories.Take(12));
@@ -612,6 +656,17 @@ public sealed class EditModel(
         if (!ExpenseShareModes.IsKnown(Input.ShareMode))
         {
             Input.ShareMode = ExpenseShareModes.Equal;
+        }
+
+        // The split of the group posts none of the rows (they are hidden and so disabled). When the form comes back with an
+        // error, everybody takes part again, so switching to "Individuelle Anteile" starts from the whole group as on a new
+        // expense. Display only: the split of the group sends no shares to the service.
+        if (string.Equals(Input.ShareMode, ExpenseShareModes.Equal, StringComparison.Ordinal))
+        {
+            foreach (var line in Input.Shares)
+            {
+                line.IsIncluded = true;
+            }
         }
     }
 

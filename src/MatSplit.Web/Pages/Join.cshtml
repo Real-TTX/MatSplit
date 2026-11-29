@@ -1,66 +1,72 @@
 @page
 @model MatSplit.Web.Pages.JoinModel
+@{
+    var memberCount = Model.MemberNames.Count;
+    var memberText = memberCount == 1 ? "1 Mitglied" : $"{memberCount} Mitglieder";
+}
 
-@* The brand above (the layout of the pages without a menu) names the group; this is the card with what to do. *@
+@* The card of the page without a menu names the group in its heading (the layout); below it who is in the group already and
+   one thing to do: join. *@
 @if (Model.Group is null)
 {
-    <ms-card id="join-card" title="Beitritt nicht möglich" subtitle="Dieser Einladungslink kann leider nicht verwendet werden." icon="warning">
-        <div class="mat-stack">
-            <ms-alert id="join-error-text" tone="error" text="@Model.ErrorText"></ms-alert>
-
-            <ms-button id="join-error-login" kind="primary" icon="user" label="Zur Anmeldung"
-                       type="button" href="/Account/Login" full-width="true"></ms-button>
-        </div>
-    </ms-card>
-}
-else if (Model.IsSignedIn)
-{
-    <ms-card id="join-card" title="Gruppe beitreten" icon="users">
-        <div class="mat-stack">
-            <p>
-                Du bist als <strong>@Model.SignedInName</strong> angemeldet. Tritt der Gruppe
-                <strong>@Model.Group.Name</strong> direkt mit diesem Konto bei &#8211; dann bleiben
-                alle deine Gruppen und Ausgaben zusammen.
-            </p>
-
-            <ms-form id="join-existing-form" handler="Existing">
-                <ms-field id="jx-token" name="Token" type="hidden" value="@Model.Token"></ms-field>
-
-                <ms-button-row id="jx-buttons" divider="false">
-                    <ms-button id="jx-submit" kind="primary" icon="check" label="Jetzt beitreten"
-                               full-width="true"></ms-button>
-                    <ms-button id="jx-switch" kind="ghost" icon="logout" label="Anderes Konto verwenden"
-                               type="button" href="/Account/Logout" full-width="true"></ms-button>
-                </ms-button-row>
-            </ms-form>
-        </div>
-    </ms-card>
+    <ms-empty-state id="join-error" icon="link" title="Beitritt nicht möglich" text="@Model.ErrorText" class="mat-py-2"></ms-empty-state>
+    <ms-button-row id="join-error-buttons" divider="false">
+        <ms-button id="join-error-login" kind="primary" icon="login" label="Zur Anmeldung"
+                   type="button" href="/Account/Login" full-width="true"></ms-button>
+    </ms-button-row>
 }
 else
 {
-    <ms-card id="join-card" title="Gruppe beitreten" icon="users">
-        <div class="mat-stack">
-            <p>
-                Gib deinen Namen ein, um der Gruppe <strong>@Model.Group.Name</strong> beizutreten.
-                Eine Anmeldung ist nicht erforderlich.
-            </p>
-
-            <ms-form id="join-form">
-                <ms-field id="jf-name" for="Input.DisplayName" label="Dein Name" autofocus="true"
-                          placeholder="Max Mustermann" autocomplete="nickname"></ms-field>
-                <ms-field id="jf-token" name="Token" type="hidden" value="@Model.Token"></ms-field>
-
-                <ms-button-row id="jf-buttons" divider="false">
-                    <ms-button id="jf-submit" kind="primary" label="Beitreten & Loslegen"
-                               full-width="true"></ms-button>
-                </ms-button-row>
-            </ms-form>
-
-            <div class="mat-row ms-join-login">
-                <span class="mat-muted">Du hast schon ein Konto?</span>
-                <ms-button id="join-login" kind="ghost" size="sm" icon="user" label="Anmelden"
-                           type="button" href="@Model.LoginUrl"></ms-button>
-            </div>
+    @if (memberCount > 0 || !string.IsNullOrWhiteSpace(Model.Group.Description))
+    {
+        <div class="mat-stack mat-stack--sm mat-items-center mat-text-center">
+            @if (memberCount > 0)
+            {
+                <div class="mat-row mat-justify-center mat-items-center">
+                    <ms-avatars names="Model.MemberNames"></ms-avatars>
+                    <span class="mat-muted">@memberText</span>
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.Group.Description))
+            {
+                <p class="mat-muted mat-m-0">@Model.Group.Description</p>
+            }
         </div>
-    </ms-card>
+    }
+
+    @if (Model.IsSignedIn)
+    {
+        <ms-form id="join-existing-form" handler="Existing">
+            <p class="mat-m-0">
+                Du bist als <strong>@Model.SignedInName</strong> angemeldet. Tritt der Gruppe mit diesem Konto bei –
+                dann bleiben alle deine Gruppen und Ausgaben zusammen.
+            </p>
+            <ms-field id="jx-token" name="Token" type="hidden" value="@Model.Token"></ms-field>
+
+            <ms-button-row id="jx-buttons" divider="false">
+                <ms-button id="jx-submit" kind="primary" size="lg" icon="login" label="Beitreten"
+                           full-width="true"></ms-button>
+                <ms-button id="jx-switch" kind="ghost" icon="logout" label="Anderes Konto verwenden"
+                           type="button" href="/Account/Logout" full-width="true"></ms-button>
+            </ms-button-row>
+        </ms-form>
+    }
+    else
+    {
+        <ms-form id="join-form">
+            <ms-field id="jf-name" for="Input.DisplayName" label="Dein Name" autofocus="true"
+                      placeholder="z. B. Max" autocomplete="nickname"
+                      hint="So sehen dich die anderen. Ein Konto brauchst du nicht."></ms-field>
+            <ms-field id="jf-token" name="Token" type="hidden" value="@Model.Token"></ms-field>
+
+            <ms-button-row id="jf-buttons" divider="false">
+                <ms-button id="jf-submit" kind="primary" size="lg" icon="login" label="Beitreten"
+                           full-width="true"></ms-button>
+            </ms-button-row>
+        </ms-form>
+
+        <p class="mat-muted mat-text-center mat-m-0">
+            Du hast schon ein Konto? <a id="join-login" href="@Model.LoginUrl">Anmelden</a>
+        </p>
+    }
 }

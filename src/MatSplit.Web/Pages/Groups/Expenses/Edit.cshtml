@@ -1,284 +1,149 @@
 @page
 @model MatSplit.Web.Pages.Groups.Expenses.EditModel
+@*
+    One form, three cards with their own title (FORM-10): what was spent, how it is split, the receipt. The button row sticks
+    to the bottom on a phone. The names of the fields are what the model binder and js/offline-sync.js read (Input.*,
+    Input.Shares[i].*, Receipt): they stay as they are. The live preview of the split is js/expense-split.js.
+*@
+@{
+    var symbol = MsHtml.CurrencySymbol(Model.Input.Currency) ?? Model.Input.Currency;
+}
 
+<ms-form id="expense-form" has-files="true" data-ef-currency="@symbol">
 
-<ms-card id="expense-card" title="@(Model.IsExisting ? "Ausgabe bearbeiten" : "Neue Ausgabe")"
-         subtitle="@Model.Group.Name" icon="expense">
-    <ms-form id="expense-form" columns="2" has-files="true">
-        @* Screen 4 "Neue Ausgabe": Titel, Betrag (mit €), Datum, Bezahlt von.
-           Die Währung ist durch die Gruppe fix und wird serverseitig gesetzt. *@
-        <ms-field id="ef-desc" for="Input.Description" full-width="true"
-                  placeholder="z. B. Abendessen im Restaurant"></ms-field>
+    <ms-card id="ef-card" title="Ausgabe" icon="expense">
+        <div class="mat-form__grid">
+            <ms-field id="ef-desc" for="Input.Description" full-width="true"
+                      placeholder="z. B. Abendessen im Restaurant"></ms-field>
 
-        <ms-field id="ef-amount" for="Input.Amount" type="money" currency="@Model.Input.Currency"></ms-field>
-        <ms-field id="ef-date" for="Input.ExpenseDate" type="date"></ms-field>
+            @* The large amount has a row of its own: beside a field of normal height it would not line up. No placeholder:
+               site.js keeps money fields in the invariant form (219.00), a German "0,00" would hint at another format. *@
+            <ms-field id="ef-amount" for="Input.Amount" type="money" currency="@Model.Input.Currency" size="lg"
+                      class="ms-amount" full-width="true"></ms-field>
 
-        <ms-field id="ef-payer" for="Input.PaidByUserId" type="select"
-                  items="Model.MemberOptions" option-label="Bitte wählen"></ms-field>
-        <ms-field id="ef-category" for="Input.Category"
-                  hint="@Model.CategoryHint" placeholder="z. B. Essen"></ms-field>
+            <ms-field id="ef-date" for="Input.ExpenseDate" type="date"></ms-field>
+            <ms-field id="ef-payer" for="Input.PaidByUserId" type="select"
+                      items="Model.MemberOptions" option-label="Bitte wählen"></ms-field>
 
-        @* "Für wen?" (Aufteilung): Auswahl der Split-Methode, darunter erscheinen
-           bei Bedarf die abweichenden Anteile je Mitglied (progressive disclosure). *@
-        <h3 class="ef-section">
-            <ms-icon name="users"></ms-icon>
-            <span>Für wen?</span>
-        </h3>
+            @* The category and its quick picks share one cell of the grid, so the picks stay under the field. *@
+            <div class="mat-stack" id="ef-category-cell">
+                <ms-field id="ef-category" for="Input.Category" placeholder="z. B. Essen"
+                          hint="@(Model.Categories.Count == 0 ? Model.CategoryHint : "Optional.")"></ms-field>
 
-        <fieldset class="mat-field mat-field--full mat-fieldset" id="ef-mode-field">
-            <legend class="mat-label" id="ef-mode-label">Aufteilung</legend>
-            <div class="mat-options ef-modes">
-                @foreach (var option in Model.ShareModeOptions)
+                @if (Model.Categories.Count > 0)
                 {
-                    var optionId = $"ef-mode-{option.Value.ToLowerInvariant()}";
-                    <label class="mat-option" for="@optionId">
-                        <input type="radio" id="@optionId"
-                               name="Input.ShareMode" value="@option.Value"
-                               checked="@(string.Equals(Model.Input.ShareMode, option.Value, StringComparison.Ordinal))" />
-                        <span>@option.Label</span>
-                    </label>
+                    @* Quick picks of the categories the group already uses; the script shows them and fills the field. *@
+                    <div class="ef-cats" id="ef-cats" role="group" aria-label="Bereits verwendete Kategorien" data-ef-categories hidden>
+                        @foreach (var category in Model.Categories)
+                        {
+                            <button type="button" class="mat-btn mat-btn--secondary mat-btn--sm" data-ef-category="@category"
+                                    aria-pressed="@(string.Equals(Model.Input.Category, category, StringComparison.Ordinal) ? "true" : "false")">@category</button>
+                        }
+                    </div>
                 }
             </div>
-            @foreach (var option in Model.ShareModeOptions)
-            {
-                <span class="mat-hint"
-                      data-show-if="Input.ShareMode" data-show-value="@option.Value" hidden>@option.Hint</span>
-            }
-        </fieldset>
+        </div>
+    </ms-card>
 
-        @if (Model.Input.Shares.Count > 0)
-        {
-            <p class="mat-hint mat-field--full"
-               data-show-if="Input.ShareMode" data-show-value="Equal" hidden>
-                Beteiligt sind alle Mitglieder:
-                @string.Join(", ", Model.Input.Shares.Select(x => x.ShareFactor > 1
-                    ? $"{x.DisplayName} ({x.ShareFactor} Personen)"
-                    : x.DisplayName))
-            </p>
-        }
+    <ms-card id="ef-split-card" title="Aufteilung" icon="users" subtitle="Wer ist dabei, und wer trägt wie viel?">
+        <div class="mat-stack">
+            <ms-field id="ef-mode" for="Input.ShareMode" type="choices" choices="Model.ShareModeChoices"
+                      label="Wie wird geteilt?"></ms-field>
 
-        @for (var index = 0; index < Model.Input.Shares.Count; index++)
-        {
-            var line = Model.Input.Shares[index];
-            var rowId = $"ef-share-{index}";
+            <ul class="mat-itemlist mat-itemlist--inset ef-shares" id="ef-shares"
+                aria-label="Beteiligte und ihr Anteil">
+                @for (var index = 0; index < Model.Input.Shares.Count; index++)
+                {
+                    var line = Model.Input.Shares[index];
+                    var rowId = $"ef-share-{index}";
+                    var groupFactor = Model.GroupFactor(line.UserId);
 
-            <div class="ef-share-row mat-field--full"
-                 data-show-if="Input.ShareMode" data-show-value="Factors,Amounts" hidden>
-                @* Explicit name/value: an indexed hidden field bound with for="" resolves to an empty value. *@
-                <ms-field id="@($"{rowId}-user")" name="@($"Input.Shares[{index}].UserId")" type="hidden"
-                          value="@line.UserId"></ms-field>
-                <ms-field id="@($"{rowId}-in")" for="Input.Shares[index].IsIncluded" type="checkbox"
-                          label="@line.DisplayName"></ms-field>
-                <ms-field id="@($"{rowId}-factor")" for="Input.Shares[index].ShareFactor" type="number"
-                          min="1" max="100" step="1"
-                          depends-on="Input.ShareMode" depends-value="Factors"></ms-field>
-                @* Live preview of this member's share in "Individuelle Anteile" mode,
-                   filled by the inline script below (Betrag × Anteil / Summe). *@
-                <span class="ef-share-preview" data-currency="@Model.Input.Currency" hidden aria-live="polite"></span>
-                <ms-field id="@($"{rowId}-amount")" for="Input.Shares[index].Amount" type="money"
-                          currency="@Model.Input.Currency"
-                          depends-on="Input.ShareMode" depends-value="Amounts"></ms-field>
+                    <li class="mat-item mat-item--field ef-share" id="@rowId" data-ef-share data-user="@line.UserId" data-group-factor="@groupFactor">
+                        <label class="mat-item__main" for="@($"{rowId}-in")">
+                            <span class="mat-item__lead ef-share__lead">
+                                @* Only "Individuelle Anteile" and "Feste Beträge" choose who takes part; with the split of the group
+                                   nothing of the row is posted (a hidden field is disabled), exactly as the server expects. *@
+                                <span class="ef-share__check" data-show-if="Input.ShareMode" data-show-value="Factors,Amounts" hidden>
+                                    @* Explicit name/value: an indexed hidden field bound with for="" resolves to an empty value. *@
+                                    <ms-field id="@($"{rowId}-user")" name="@($"Input.Shares[{index}].UserId")" type="hidden"
+                                              value="@line.UserId"></ms-field>
+                                    <ms-field id="@($"{rowId}-in")" for="Input.Shares[index].IsIncluded" type="checkbox" bare="true"
+                                              label="@($"{line.DisplayName} beteiligen")" class="mat-item__check"></ms-field>
+                                </span>
+                                <ms-avatar name="@line.DisplayName"></ms-avatar>
+                            </span>
+                            <span class="mat-item__body">
+                                <span class="mat-item__title">@line.DisplayName</span>
+                                <span class="mat-item__text" data-ef-share-text>@EditModel.PersonsText(groupFactor)</span>
+                            </span>
+                            <span class="mat-item__end">
+                                <span class="mat-item__note mat-item__note--strong" data-ef-share-amount></span>
+                            </span>
+                        </label>
+                        <div class="mat-item__aside ef-share__aside" data-show-if="Input.ShareMode" data-show-value="Factors,Amounts" hidden>
+                            <span class="ef-share__factor" data-show-if="Input.ShareMode" data-show-value="Factors" hidden>
+                                <ms-field id="@($"{rowId}-factor")" for="Input.Shares[index].ShareFactor" type="number" bare="true"
+                                          size="sm" min="1" max="100" step="1" input-mode="numeric"
+                                          label="@($"Personen von {line.DisplayName}")"></ms-field>
+                            </span>
+                            <span class="ef-share__fixed" data-show-if="Input.ShareMode" data-show-value="Amounts" hidden>
+                                <button type="button" class="mat-btn mat-btn--ghost mat-btn--sm" id="@($"{rowId}-rest")"
+                                        data-ef-apply hidden>Rest</button>
+                                <ms-field id="@($"{rowId}-amount")" for="Input.Shares[index].Amount" type="money" bare="true"
+                                          size="sm" currency="@Model.Input.Currency"
+                                          label="@($"Fester Betrag von {line.DisplayName}")"></ms-field>
+                            </span>
+                        </div>
+                    </li>
+                }
+            </ul>
+
+            @* "Feste Beträge": what is still to be distributed, in words and with an icon (the tint is never the only signal). *@
+            <div class="ef-remaining" id="ef-remaining" data-show-if="Input.ShareMode" data-show-value="Amounts" hidden>
+                <p class="mat-row mat-row--nowrap mat-gap-2 mat-rounded mat-p-3 mat-fs-sm mat-fw-strong mat-tint-info"
+                   data-ef-remaining aria-live="polite">
+                    <ms-icon name="info"></ms-icon>
+                    <span data-ef-remaining-text>Gib oben den Betrag ein, dann verteile ihn hier.</span>
+                </p>
             </div>
-        }
+        </div>
+    </ms-card>
 
-        @* Live "remaining to distribute" indicator for the fixed-amounts mode,
-           filled by the inline script (Gesamtbetrag − Summe der festen Beträge). *@
-        <div class="ef-remaining mat-field--full" data-show-if="Input.ShareMode"
-             data-show-value="Amounts" data-currency="@Model.Input.Currency" hidden aria-live="polite"></div>
-
-        @if (!Model.IsExisting)
-        {
-            <hr class="ms-sep mat-field--full" />
-            <ms-field id="ef-receipt" name="Receipt" type="file" label="Belegfoto" full-width="true"
-                      accept="image/*,application/pdf" capture="environment" paste="true"
+    @if (Model.IsExisting)
+    {
+        <partial name="_ReceiptPreview" model="Model.ReceiptPreview" />
+    }
+    else
+    {
+        <ms-card id="ef-receipt-card" title="Beleg" icon="receipt"
+                 subtitle="Optional. Weitere Belege kannst du nach dem Speichern hinzufügen.">
+            <ms-field id="ef-receipt" name="Receipt" type="file" label="Belegfoto"
+                      accept="image/*,application/pdf" capture="environment" paste="true" class="mat-upload--compact"
                       max-size="@($"{Model.MaxReceiptSizeMb}MB")" data-ms-receipt="true"
                       data-ms-compress="@(Model.CompressReceipts ? "true" : "false")"
                       data-ms-target-kb="@Model.ReceiptTargetKb"
-                      hint="@("Optional: Foto direkt mit der Kamera aufnehmen." + (Model.CompressReceipts ? $" Bilder werden vor dem Upload auf ca. {Model.ReceiptTargetKb} KB verkleinert." : string.Empty))"></ms-field>
+                      hint="@Model.ReceiptHint"></ms-field>
+        </ms-card>
+    }
+
+    <ms-field id="ef-id" for="Input.Id" type="hidden"></ms-field>
+
+    @* Sticky on a phone (FORM-10). Save, back and delete do not fit in one line of 390 px: with Delete, the way back is the
+       breadcrumb there, so the row stays one line and covers as little as possible. *@
+    <ms-button-row id="ef-buttons" sticky="true">
+        <ms-button id="ef-save" kind="primary" icon="save" label="Speichern"></ms-button>
+        <ms-button id="ef-back" kind="secondary" icon="back" label="Zurück"
+                   class="@(Model.IsExisting && Model.CanManage ? "mat-d-none mat-d-sm-inline-flex" : null)"
+                   type="button" href="@Model.ListUrl"></ms-button>
+        @if (Model.IsExisting && Model.CanManage)
+        {
+            <ms-button id="ef-delete" kind="danger" icon="trash" label="Löschen"
+                       handler="Delete" confirm="@Model.DeleteQuestion"></ms-button>
         }
-
-        <ms-field id="ef-id" for="Input.Id" type="hidden"></ms-field>
-
-        <ms-button-row id="ef-buttons">
-            <ms-button id="ef-save" kind="primary" icon="save" label="Speichern"></ms-button>
-            <ms-button id="ef-back" kind="secondary" icon="back" label="Zurück"
-                       type="button" href="@Model.ListUrl"></ms-button>
-            @if (Model.IsExisting && Model.CanManage)
-            {
-                <ms-button id="ef-delete" kind="danger" icon="trash" label="Löschen"
-                           handler="Delete" confirm="Ausgabe wirklich löschen?"></ms-button>
-            }
-        </ms-button-row>
-    </ms-form>
-</ms-card>
-
-@if (Model.IsExisting)
-{
-    <partial name="_ReceiptPreview" model="Model.ReceiptPreview" />
-}
-else
-{
-    <ms-card id="receipt-hint-card" title="Belege" icon="receipt">
-        <ms-alert id="receipt-hint" tone="info"
-                  text="Weitere Belege können erfasst werden, sobald die Ausgabe gespeichert ist."></ms-alert>
-    </ms-card>
-}
+    </ms-button-row>
+</ms-form>
 
 @section Scripts {
     <script src="~/js/receipt-capture.js" asp-append-version="true" defer></script>
-    <script>
-        // Live preview of each member's share in "Individuelle Anteile" mode:
-        // Betrag × Anteil / Summe(Anteile der Beteiligten). Display only – the
-        // server does the exact cent split on save.
-        (function () {
-            var form = document.getElementById('expense-form');
-            if (!form) { return; }
-
-            var amountInput = form.querySelector('[name="Input.Amount"]');
-            var rows = Array.prototype.slice.call(form.querySelectorAll('.ef-share-row'));
-            if (!rows.length) { return; }
-
-            function mode() {
-                var checked = form.querySelector('input[name="Input.ShareMode"]:checked');
-                return checked ? checked.value : '';
-            }
-
-            function num(value) {
-                var n = parseFloat(String(value == null ? '' : value).replace(',', '.'));
-                return isNaN(n) ? 0 : n;
-            }
-
-            function fmt(value, currency) {
-                try {
-                    return value.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + currency;
-                } catch (e) {
-                    return value.toFixed(2).replace('.', ',') + ' ' + currency;
-                }
-            }
-
-            function fmtNum(value) {
-                try {
-                    return value.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                } catch (e) {
-                    return value.toFixed(2).replace('.', ',');
-                }
-            }
-
-            function parts(row) {
-                return {
-                    include: row.querySelector('input[type="checkbox"][name$=".IsIncluded"]'),
-                    factor: row.querySelector('[name$=".ShareFactor"]'),
-                    amount: row.querySelector('[name$=".Amount"]'),
-                    apply: row.querySelector('.ef-apply'),
-                    preview: row.querySelector('.ef-share-preview')
-                };
-            }
-
-            var remainingEl = form.querySelector('.ef-remaining');
-            var currency = (remainingEl && remainingEl.getAttribute('data-currency')) || 'EUR';
-
-            // "Feste Beträge": a small "Rest übernehmen" button per member fills the
-            // open remainder into that field with one tap (see recalc for when it
-            // shows). Built once here so the tag helper stays untouched.
-            rows.forEach(function (row) {
-                var p = parts(row);
-                if (!p.amount || p.apply) { return; }
-
-                var moneyField = p.amount.closest('.mat-field') || p.amount;
-                var btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'mat-btn mat-btn--ghost mat-btn--sm ef-apply';
-                btn.hidden = true;
-                btn.textContent = 'Rest';
-                btn.addEventListener('click', function () {
-                    var rem = parseFloat(btn.getAttribute('data-ms-remaining') || '0');
-                    if (!(rem > 0)) { return; }
-                    // Invariant dot: site.js keeps money fields dot-separated.
-                    p.amount.value = rem.toFixed(2);
-                    p.amount.dispatchEvent(new Event('input', { bubbles: true }));
-                    p.amount.dispatchEvent(new Event('change', { bubbles: true }));
-                    p.amount.focus();
-                });
-                moneyField.parentNode.insertBefore(btn, moneyField);
-            });
-
-            function recalc() {
-                var m = mode();
-                var factorsMode = m === 'Factors';
-                var amountsMode = m === 'Amounts';
-                var total = num(amountInput ? amountInput.value : 0);
-
-                var factorSum = 0;
-                var amountSum = 0;
-                rows.forEach(function (row) {
-                    var p = parts(row);
-                    if (!p.include || !p.include.checked) { return; }
-                    if (p.factor) { factorSum += Math.max(0, parseInt(p.factor.value, 10) || 0); }
-                    if (p.amount) { amountSum += num(p.amount.value); }
-                });
-
-                var remaining = total - amountSum;
-
-                rows.forEach(function (row) {
-                    var p = parts(row);
-                    var included = p.include && p.include.checked;
-
-                    // "Individuelle Anteile": per-person computed share preview.
-                    if (p.preview) {
-                        if (factorsMode && included && p.factor && factorSum > 0 && total > 0) {
-                            var f = Math.max(0, parseInt(p.factor.value, 10) || 0);
-                            p.preview.textContent = fmt(total * f / factorSum, currency);
-                            p.preview.hidden = false;
-                        } else {
-                            p.preview.textContent = '';
-                            p.preview.hidden = true;
-                        }
-                    }
-
-                    // "Feste Beträge": show the open remainder as a placeholder hint
-                    // and offer a one-tap "Rest übernehmen" button for empty fields.
-                    if (p.amount) {
-                        var empty = (p.amount.value || '').trim() === '';
-                        var canApply = amountsMode && included && empty && remaining > 0.005;
-
-                        if (amountsMode) {
-                            p.amount.setAttribute('placeholder', canApply ? fmtNum(remaining) : '0,00');
-                        }
-
-                        if (p.apply) {
-                            p.apply.hidden = !canApply;
-                            if (canApply) {
-                                var label = fmtNum(remaining) + ' ' + currency + ' übernehmen';
-                                p.apply.setAttribute('data-ms-remaining', remaining.toFixed(2));
-                                p.apply.setAttribute('title', label);
-                                p.apply.setAttribute('aria-label', label);
-                            }
-                        }
-                    }
-                });
-
-                if (remainingEl) {
-                    remainingEl.classList.remove('is-ok', 'is-open', 'is-over');
-                    if (amountsMode && total > 0) {
-                        if (Math.abs(remaining) < 0.005) {
-                            remainingEl.textContent = 'Alles verteilt.';
-                            remainingEl.classList.add('is-ok');
-                        } else if (remaining > 0) {
-                            remainingEl.textContent = 'Noch zu verteilen: ' + fmtNum(remaining) + ' ' + currency;
-                            remainingEl.classList.add('is-open');
-                        } else {
-                            remainingEl.textContent = fmtNum(-remaining) + ' ' + currency + ' zu viel verteilt';
-                            remainingEl.classList.add('is-over');
-                        }
-                    } else {
-                        remainingEl.textContent = '';
-                    }
-                }
-            }
-
-            form.addEventListener('input', recalc);
-            form.addEventListener('change', recalc);
-            recalc();
-        })();
-    </script>
+    <script src="~/js/expense-split.js" asp-append-version="true" defer></script>
 }

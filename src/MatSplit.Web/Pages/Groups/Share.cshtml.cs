@@ -1,4 +1,6 @@
+using MatPlatform;
 using MatSplit.Web.Data.Entities;
+using MatSplit.Web.Infrastructure;
 using MatSplit.Web.Services;
 using MatSplit.Web.Ui;
 using Microsoft.AspNetCore.Mvc;
@@ -16,7 +18,8 @@ public class ShareModel(
     CurrentUserService currentUser,
     GroupService groups,
     HistoryService history,
-    AppConfigService appConfig) : PageModel
+    AppConfigService appConfig,
+    MatPlatformSettings platform) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long GroupId { get; set; }
@@ -90,9 +93,9 @@ public class ShareModel(
         Group = group;
         CanManage = await currentUser.CanManageGroupAsync(GroupId, cancellationToken);
         AllowAnonymousJoin = (await appConfig.GetAsync(cancellationToken)).AllowAnonymousJoin;
-        InviteUrl = $"{Request.Scheme}://{Request.Host}{Request.PathBase}/Join?token={group.InviteToken}";
+        InviteUrl = $"{PublicAddress.Of(Request, platform)}/Join?token={group.InviteToken}";
         ReadOnlyEnabled = group.ReadOnlyEnabled;
-        ReadOnlyUrl = $"{Request.Scheme}://{Request.Host}{Request.PathBase}/View?token={group.ReadOnlyToken}";
+        ReadOnlyUrl = $"{PublicAddress.Of(Request, platform)}/View?token={group.ReadOnlyToken}";
 
         var menu = await GroupMenu.BuildAsync(groups, currentUser, userId, cancellationToken);
         this.SetMenuGroups(menu, GroupId);

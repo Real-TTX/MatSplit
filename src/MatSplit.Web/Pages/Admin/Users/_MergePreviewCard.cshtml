@@ -1,0 +1,27 @@
+@model MatSplit.Web.Pages.Admin.Users.MergePreviewCard
+@{
+    var account = Model.Account;
+}
+
+<ms-card id="@Model.Id" title="@account.DisplayName" subtitle="@Model.Subtitle" icon="user"
+         badge="@Model.Badge" badge-tone="@Model.BadgeTone">
+    <dl class="mat-kv">
+        <dt>Rolle</dt>
+        <dd>@account.RoleLabel</dd>
+        <dt>E-Mail</dt>
+        <dd>@(string.IsNullOrWhiteSpace(account.Email) ? "–" : account.Email)</dd>
+        <dt>PayPal</dt>
+        <dd>@(string.IsNullOrWhiteSpace(account.PayPalAddress) ? "–" : account.PayPalAddress)</dd>
+        <dt>Gruppen</dt>
+        <dd>@account.GroupsText</dd>
+        <dt>Bezahlte Ausgaben</dt>
+        <dd>
+            @account.ExpenseCount
+            <span class="mat-text-muted">· <ms-money cents="@account.ExpenseTotalCents" currency="@Model.Currency"></ms-money></span>
+        </dd>
+        <dt>Anteile</dt>
+        <dd>@account.ShareCount</dd>
+        <dt>Zahlungen</dt>
+        <dd>@account.PaymentCount</dd>
+    </dl>
+</ms-card>

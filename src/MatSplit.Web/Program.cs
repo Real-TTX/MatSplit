@@ -31,10 +31,20 @@ var bootstrapConfig = await new AppConfigService(paths, NullLogger<AppConfigServ
 // ---------------------------------------------------------------------------
 builder.Services.AddMatSplitServices();
 
-// The Mat platform contract (MatDesign docs/PLATFORM.md): MAT_API_KEY and the optional MATIDENTITY_* variables.
-// The package MatPlatform (a copy in MatPlatform/) serves the endpoints; SplitPlatform describes MatSplit and supplies the values. The settings are
-// checked by SplitPlatform itself with AppConfigRules (the rules and messages of the settings page), not by the platform.
-var platformSettings = builder.AddMatPlatform<SplitPlatform>(SplitPlatform.Describe, options => options.CheckValues = false);
+// The Mat platform contract 2 (MatDesign docs/PLATFORM.md): MAT_API_KEY, the optional MATIDENTITY_* variables and what MatOS sets when it installs
+// MatSplit (MAT_FRAME_ANCESTORS, MAT_PUBLIC_URL, MAT_INTERNAL_URL). The package MatPlatform (a copy in MatPlatform/) serves the endpoints and the
+// Connections area; SplitPlatform describes MatSplit and supplies the values. The settings are checked by SplitPlatform itself with AppConfigRules
+// (the rules and messages of the settings page), not by the platform.
+var platformSettings = builder.AddMatPlatform<SplitPlatform>(SplitPlatform.Describe, options =>
+{
+    options.CheckValues = false;
+    // <data>/matplatform/: the bindings entered by hand and what MatIdentity said about each person (MatAccess).
+    options.DataDirectory = paths.DataRoot;
+    // The Connections area (/Admin/Connections) and its forms are for the administrators of MatSplit (the role claim is "Admin").
+    options.ConnectionsAccess = http => Task.FromResult(http.User.IsInRole(nameof(UserRole.Admin)));
+    // The pages of MatSplit are German only: the Connections area is German too, whatever the browser asks for.
+    options.UiLanguage = _ => "de";
+});
 
 builder.Services.AddDbContext<AppDbContext>((serviceProvider, options) =>
 {
@@ -163,6 +173,28 @@ await InitializeDatabaseAsync(app);
 // ---------------------------------------------------------------------------
 // Pipeline
 // ---------------------------------------------------------------------------
+
+// No other site may show MatSplit in a frame (clickjacking). The anti-forgery of ASP.NET Core sends X-Frame-Options: SAMEORIGIN
+// only with a page that has a form; this puts it on every answer that has none yet. No Content-Security-Policy of its own: with
+// one, MatOS stops writing its frame headers for the route, and the catalog does not pass MAT_FRAME_ANCESTORS yet. MatFrameAncestors
+// (an IStartupFilter of MatPlatform, at the very start of the pipeline) registers its OnStarting before this one, so it runs after
+// it (last registered first) and, with MAT_FRAME_ANCESTORS, still removes the header and writes frame-ancestors instead.
+app.Use((context, next) =>
+{
+    context.Response.OnStarting(static state =>
+    {
+        var headers = ((HttpResponse)state).Headers;
+        if (!headers.ContainsKey(Microsoft.Net.Http.Headers.HeaderNames.XFrameOptions))
+        {
+            headers.XFrameOptions = "SAMEORIGIN";
+        }
+
+        return Task.CompletedTask;
+    }, context.Response);
+
+    return next(context);
+});
+
 app.UseForwardedHeaders();
 app.UseRequestLocalization();
 

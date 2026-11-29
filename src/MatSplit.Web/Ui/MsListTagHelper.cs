@@ -88,25 +88,35 @@ public sealed class MsListTagHelper : MsTagHelperBase
         var head = new TagBuilder("div");
         head.AddCssClass("mat-section__head");
 
+        // The heading of a section of the page (mat-section__head): a plain h2, an icon and a count stand in one line with it.
         var heading = new TagBuilder("h2");
-        heading.AddCssClass("ms-list-title");
         heading.Attributes["id"] = id + "-title";
+        var inLine = !string.IsNullOrWhiteSpace(Icon) || Count.HasValue;
+
+        if (inLine)
+        {
+            heading.AddCssClass("mat-row mat-row--nowrap mat-gap-2");
+        }
 
         if (!string.IsNullOrWhiteSpace(Icon))
         {
             heading.InnerHtml.AppendHtml(MsHtml.Icon(Icon));
         }
 
-        var titleText = new TagBuilder("span");
-        titleText.InnerHtml.Append(Title ?? string.Empty);
-        heading.InnerHtml.AppendHtml(titleText);
+        if (inLine)
+        {
+            var titleText = new TagBuilder("span");
+            titleText.InnerHtml.Append(Title ?? string.Empty);
+            heading.InnerHtml.AppendHtml(titleText);
+        }
+        else
+        {
+            heading.InnerHtml.Append(Title ?? string.Empty);
+        }
 
         if (Count.HasValue)
         {
-            var badge = new TagBuilder("span");
-            badge.AddCssClass("mat-badge mat-badge--soft");
-            badge.InnerHtml.Append(Count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            heading.InnerHtml.AppendHtml(badge);
+            heading.InnerHtml.AppendHtml(MsHtml.SoftBadge(Count.Value));
         }
 
         head.InnerHtml.AppendHtml(heading);

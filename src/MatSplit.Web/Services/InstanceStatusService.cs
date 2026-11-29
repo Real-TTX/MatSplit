@@ -1,17 +1,55 @@
 using MatSplit.Web.Data;
 using MatSplit.Web.Services.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace MatSplit.Web.Services;
 
 /// <summary>
-/// Figures and checks of the whole installation for the platform API (tiles and <c>/api/health</c>), so the platform code
+/// Figures and checks of the whole installation for the platform API (tiles, widgets and <c>/api/health</c>), so the platform code
 /// never touches the <see cref="AppDbContext"/> itself.
 /// </summary>
-public sealed class InstanceStatusService(AppDbContext db, BalanceService balances, ILogger<InstanceStatusService> logger)
+public sealed class InstanceStatusService(AppDbContext db, BalanceService balances, IMemoryCache cache, ILogger<InstanceStatusService> logger)
 {
-    /// <summary>The counts behind the tiles. Open settlements are the suggested transfers of every active group.</summary>
+    /// <summary>How long the figures of <see cref="GetSnapshotAsync"/> are kept: the widgets of MatOS ask <c>/api/state</c> often, and the open settlements cost one balance per group.</summary>
+    public static readonly TimeSpan SnapshotLifetime = TimeSpan.FromSeconds(30);
+
+    private const string SnapshotCacheKey = "matsplit:instance-snapshot";
+
+    /// <summary>The counts behind the tiles, at most <see cref="SnapshotLifetime"/> old. Open settlements are the suggested transfers of every active group.</summary>
     public async Task<InstanceSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default)
+    {
+        if (cache.TryGetValue(SnapshotCacheKey, out InstanceSnapshot? cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        var snapshot = await CountAsync(cancellationToken);
+        cache.Set(SnapshotCacheKey, snapshot, SnapshotLifetime);
+        return snapshot;
+    }
+
+    /// <summary>
+    /// The newest expenses of the whole installation (not deleted, in groups that are not deleted), newest entry first, with the name of
+    /// their group: the rows of the platform's list widget "Letzte Ausgaben".
+    /// </summary>
+    public async Task<IReadOnlyList<RecentExpense>> ListRecentExpensesAsync(int take, CancellationToken cancellationToken = default)
+    {
+        if (take <= 0)
+        {
+            return [];
+        }
+
+        return await db.Expenses.AsNoTracking()
+            .Where(x => x.UpdateState != UpdateState.Deleted && x.Group != null && x.Group.UpdateState != UpdateState.Deleted)
+            .OrderByDescending(x => x.CreateDate)
+            .ThenByDescending(x => x.Id)
+            .Take(take)
+            .Select(x => new RecentExpense(x.Id, x.GroupId, x.Group!.Name, x.Description, x.AmountCents, x.Currency, x.CreateDate))
+            .ToListAsync(cancellationToken);
+    }
+
+    private async Task<InstanceSnapshot> CountAsync(CancellationToken cancellationToken)
     {
         var activeUsers = db.Users.AsNoTracking()
             .Where(x => x.UpdateState != UpdateState.Deleted && x.MergedIntoUserId == null);

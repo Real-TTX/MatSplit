@@ -12,13 +12,11 @@
    spans the real screen; the root takes the page colour, so that a rounded corner or a safe area blends in instead of
    showing another colour. The bottom edge moves up by the height of the on-screen keyboard (site.js, --ms-keyboard-inset),
    so that the field that has the focus is never behind it. touch-action: manipulation stops the double-tap zoom, the
-   16 px fields of MatUi stop the zoom on focus; pinch zoom stays for people who need it. */
+   16 px fields of MatUi stop the zoom on focus; pinch zoom stays for people who need it (text-size-adjust and the tap
+   highlight are MatUi's). */
 html {
   background: var(--mat-bg);
   touch-action: manipulation;
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
-  -webkit-tap-highlight-color: transparent;
 }
 
 .mat-app {
@@ -35,28 +33,39 @@ html.ms-keyboard-open .mat-nav__foot { padding-bottom: var(--mat-space-3); }
 html[data-ms-banner="visible"] .mat-topbar { padding-top: 0; }
 html[data-ms-banner="visible"] .mat-nav { padding-top: 0; }
 
-/* Landscape on a phone with a notch or rounded corners: the content keeps clear of the sides on both edges
-   (the menu and the top bar pad for them themselves). */
-.mat-page,
-.mat-footer {
+/* Landscape on a phone with a notch or rounded corners: the content keeps clear of the sides on both edges (the menu and
+   the top bar pad for them themselves). The footer keeps MatUi's own padding, which lines its text up with the content
+   column on a wide screen (SHELL-18), and only takes the safe area when that is wider. */
+.mat-page {
   padding-left: max(var(--mat-content-pad), var(--mat-safe-left));
   padding-right: max(var(--mat-content-pad), var(--mat-safe-right));
 }
 
-.mat-page { padding-bottom: calc(var(--mat-space-12) + var(--mat-safe-bottom)); }
-.mat-footer { padding-bottom: calc(var(--mat-space-4) + var(--mat-safe-bottom)); }
+.mat-footer {
+  padding-left: max(var(--mat-content-pad), calc((100% - var(--mat-content-max)) / 2 + var(--mat-content-pad)), var(--mat-safe-left));
+  padding-right: max(var(--mat-content-pad), calc((100% - var(--mat-content-max)) / 2 + var(--mat-content-pad)), var(--mat-safe-right));
+}
 
-/* ---- Pages without a menu (sign-in, invitation, error, the read-only link) ---------------------------------------
-   The same rule as the shell: the page is pinned to the screen and scrolls on its own; the card is centred in a column. */
+.mat-page--wide + .mat-footer {
+  padding-left: max(var(--mat-content-pad), var(--mat-safe-left));
+  padding-right: max(var(--mat-content-pad), var(--mat-safe-right));
+}
+
+/* ---- Pages without a menu (sign-in, invitation, sign-out, error, the read-only link) --------------------------------
+   One MatUi card (mat-auth__card, SHELL-11) with the logo inside, or for the read-only link a wide column without a frame
+   (ms-auth__public, as wide as mat-auth__card--wide). The page follows the rule of the shell: it is pinned to the screen
+   (above the offline bar and the on-screen keyboard) and scrolls on its own, so an installed iOS app has no dead strip and
+   the document itself never pans. The card is centred in the room above the footer; a long one simply scrolls. */
 .ms-auth {
   position: fixed;
-  inset: 0;
+  inset: var(--ms-offline-banner-height, 0px) 0 var(--ms-keyboard-inset, 0px) 0;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: var(--mat-space-6);
   padding:
     calc(var(--mat-space-6) + var(--mat-safe-top))
     max(var(--mat-space-4), var(--mat-safe-right))
@@ -64,30 +73,43 @@ html[data-ms-banner="visible"] .mat-nav { padding-top: 0; }
     max(var(--mat-space-4), var(--mat-safe-left));
 }
 
-.ms-auth__column {
+html[data-ms-banner="visible"] .ms-auth { padding-top: var(--mat-space-6); }
+.ms-auth > .mat-auth__card { flex: none; margin-block: auto; }
+.ms-auth > .mat-footer { flex: none; }
+
+.ms-auth__public {
   flex: 1 0 auto;
-  width: min(460px, 100%);
+  width: min(760px, 100%);
   display: flex;
   flex-direction: column;
   gap: var(--mat-space-5);
-  padding-block: var(--mat-space-4);
 }
 
-.ms-auth--public .ms-auth__column { width: min(760px, 100%); }
-.ms-auth > .mat-footer { flex: none; width: 100%; padding-bottom: calc(var(--mat-space-4) + var(--mat-safe-bottom)); }
+/* "oder" between the sign-in through MatIdentity and the local form: a line on both sides of the word */
+.ms-auth__or {
+  display: flex;
+  align-items: center;
+  gap: var(--mat-space-3);
+  margin: 0;
+  color: var(--mat-text-muted);
+  font-size: var(--mat-fs-sm);
+}
+
+.ms-auth__or::before,
+.ms-auth__or::after {
+  content: "";
+  flex: 1 1 0;
+  border-top: 1px solid var(--mat-border);
+}
+
+/* the auth card on a phone: the card is the whole width, a little less air at the sides */
+@media (max-width: 480px) {
+  .ms-auth > .mat-auth__card { padding: var(--mat-space-6) var(--mat-space-5); }
+}
 
 /* ---- Small helpers of the old controls that MatUi has no class for ------------------------------------------------ */
-.ms-card-text { flex: 1 1 auto; min-width: 0; }
-.ms-card-action { margin-left: auto; flex: none; }
-.ms-list-title { display: flex; align-items: center; gap: var(--mat-space-2); font-size: var(--mat-fs-xl); font-weight: 650; }
-.ms-list-title .mat-icon { color: var(--mat-accent-text); }
 .ms-static { margin: 0; min-height: var(--mat-control-h); display: flex; align-items: center; overflow-wrap: anywhere; }
 .ms-camera-button { align-self: flex-start; }
-
-/* MatUi 0.7.0 keeps the room of a leading icon in a field whose only icon is the button at its end (the eye of a
-   password), so the text starts too far right. Until the toolkit fixes it: a field without a leading icon starts
-   where every field does. */
-.mat-input-icon--end:not(:has(> .mat-icon)) > .mat-input { padding-left: var(--mat-input-pad-x, var(--mat-space-3)); }
 
 /* an amount: debts are red, a credit green when the page asks for the sign; plain amounts keep the text colour */
 .ms-money { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -95,7 +117,8 @@ html[data-ms-banner="visible"] .mat-nav { padding-top: 0; }
 .ms-money.is-positive { color: var(--mat-success-text); }
 .ms-money.is-strong { font-size: var(--mat-fs-lg); font-weight: 700; }
 
-.ms-avatar--you { box-shadow: 0 0 0 2px var(--mat-accent); }
+/* the signed in user among the members: a ring in the accent, apart from the avatar by a gap in the colour behind it */
+.ms-avatar--you { box-shadow: 0 0 0 2px var(--mat-surface), 0 0 0 4px var(--mat-accent); }
 
 /* ---- Offline bar and install hint ----------------------------------------------------------------------------------
    The bar is fixed to the top edge and covers the notch (safe-area-inset-top); site.js / offline-sync.js write its
@@ -120,7 +143,7 @@ html[data-ms-banner="visible"] .mat-nav { padding-top: 0; }
   border-bottom: 1px solid var(--ms-banner-line, var(--mat-warning));
   color: var(--ms-banner-text, var(--mat-warning-text));
   font-size: var(--mat-fs-sm);
-  line-height: 1.35;
+  line-height: var(--mat-lh-tight);
   transform: translateY(-100%);
   transition: transform var(--mat-dur) var(--mat-ease);
 }
@@ -144,7 +167,7 @@ html[data-ms-banner="visible"] .ms-offline-banner { transform: none; }
 
 .ms-offline-banner__dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
 .ms-offline-banner[data-tone="warning"] .ms-offline-banner__dot,
-.ms-offline-banner[data-tone="error"] .ms-offline-banner__dot { animation: ms-pulse 1.8s ease-in-out infinite; }
+.ms-offline-banner[data-tone="error"] .ms-offline-banner__dot { animation: mat-pulse 1.8s ease-in-out infinite; }
 
 .ms-offline-banner__spinner {
   flex: none;
@@ -153,7 +176,7 @@ html[data-ms-banner="visible"] .ms-offline-banner { transform: none; }
   border-radius: 50%;
   border: 2px solid currentColor;
   border-top-color: transparent;
-  animation: ms-spin 750ms linear infinite;
+  animation: mat-spin 750ms linear infinite;
 }
 
 .ms-offline-banner__spinner[hidden],
@@ -164,8 +187,7 @@ html[data-ms-banner="visible"] .ms-offline-banner { transform: none; }
 .ms-offline-banner__detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .85; }
 .ms-offline-banner__action { margin-left: auto; flex: none; }
 
-@keyframes ms-spin { to { transform: rotate(360deg); } }
-@keyframes ms-pulse { 50% { opacity: .35; } }
+/* the spin and the pulse are MatUi's keyframes (mat-spin, mat-pulse) */
 
 @media (max-width: 560px) {
   .ms-offline-banner__detail { display: none; }
@@ -200,6 +222,8 @@ html[data-ms-banner="visible"] .ms-offline-banner { transform: none; }
 }
 
 .ms-pwa-install[data-visible="true"] { opacity: 1; transform: none; }
+/* the open drawer of a phone (and its user menu) is not covered by the hint; it comes back when the drawer closes */
+html:has(.mat-app.is-nav-open) .ms-pwa-install { visibility: hidden; opacity: 0; }
 .ms-pwa-install__icon { flex: none; width: 28px; height: 28px; color: var(--mat-accent-text); }
 .ms-pwa-install__body { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--mat-space-1); }
 .ms-pwa-install__title { margin: 0; font-weight: 650; font-size: var(--mat-fs-md); }
@@ -221,102 +245,142 @@ html[data-ms-banner="visible"] .ms-offline-banner { transform: none; }
 /* ---- Camera for the receipt: a dialog of MatUi (receipt-capture.js), the live picture fills its body ---------------- */
 .ms-camera__video { display: block; width: 100%; max-height: 60dvh; object-fit: cover; border-radius: var(--mat-radius); background: var(--mat-surface-3); }
 
-/* ---- Group list (Gruppen): a card that is a link per group ------------------------------------------------------- */
-.ms-grouplist { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
-.mat-card.ms-grouplist__item { display: flex; flex-direction: column; gap: var(--mat-space-2); padding: var(--mat-space-4) var(--mat-space-5); }
-.ms-grouplist__top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--mat-space-3); }
-.ms-grouplist__name { min-width: 0; font-size: var(--mat-fs-lg); font-weight: 650; overflow-wrap: anywhere; }
-.ms-grouplist__balance { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
-.ms-grouplist__balance-label { font-size: var(--mat-fs-xs); color: var(--mat-text-muted); }
-.ms-grouplist__description { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.ms-grouplist__spent { font-size: var(--mat-fs-sm); color: var(--mat-text-muted); }
-
-/* ---- Group hub: the balance of the user in one card, the rows of the lists -------------------------------------- */
-.mat-card.ms-balance-hero { position: relative; display: flex; flex-direction: column; gap: var(--mat-space-1); padding: var(--mat-space-5); }
-.ms-balance-hero__label { font-size: var(--mat-fs-sm); font-weight: 600; color: var(--mat-text-muted); }
-.ms-balance-hero__amount { font-size: var(--mat-fs-3xl); font-weight: 750; letter-spacing: -.02em; line-height: 1.1; }
-.ms-balance-hero__amount .ms-money { font-size: inherit; }
-.ms-balance-hero__share { font-size: var(--mat-fs-sm); color: var(--mat-text-muted); }
-.ms-balance-hero__share strong { font-weight: 700; color: var(--mat-text); }
-.ms-balance-hero__chart { position: absolute; top: var(--mat-space-5); right: var(--mat-space-5); width: 108px; height: 46px; color: var(--mat-accent-text); pointer-events: none; }
-.ms-balance-hero__chart svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-
-.ms-item-amount { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
-.ms-item-amount small { font-size: var(--mat-fs-xs); }
-
-/* ---- Share a group: a focused column with the link, the share buttons and the switches of the link ---------------- */
-.ms-share { display: flex; flex-direction: column; align-items: center; gap: var(--mat-space-5); max-width: 26rem; margin: 0 auto; text-align: center; }
-.ms-share__lead { margin: 0; color: var(--mat-text-muted); font-size: var(--mat-fs-lg); line-height: 1.5; }
-.ms-share__sep { width: 100%; border: 0; border-top: 1px solid var(--mat-border); margin: var(--mat-space-2) 0; }
-.ms-share > .mat-field,
-.ms-share > .mat-alert,
-.ms-share > .mat-btn,
-.ms-share > .mat-form,
-.ms-share > .ms-social { width: 100%; }
-.ms-share > .mat-alert { text-align: left; }
-.ms-share .mat-label { text-align: center; }
-.ms-share .ms-static { justify-content: center; text-align: center; font-weight: 600; word-break: break-all; }
-.ms-share .mat-form .mat-btn { width: 100%; }
-.ms-social { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: var(--mat-space-3); }
-
-/* a round mark with an icon on top of a focused screen (share, invitation) */
-.ms-hero-icon { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: var(--mat-accent-soft); color: var(--mat-accent-text); font-size: 2rem; }
-.ms-hero-icon--soft { background: var(--mat-surface-3); color: var(--mat-text-muted); }
-
-/* ---- Expense form: the split of the amount (who takes part, in which way) ----------------------------------------
-   The choice of the split is a radio group of the toolkit; below it the per-member lines appear when the mode needs
-   them (data-show-if). One line per member: the name (the check) on the left, the one value of the mode on the right. */
-.ef-section { display: flex; align-items: center; gap: var(--mat-space-2); margin: var(--mat-space-1) 0 0; font-size: var(--mat-fs-md); font-weight: 700; }
-.ef-section .mat-icon { color: var(--mat-accent-text); }
-
-.ef-share-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-2) var(--mat-space-3); padding: var(--mat-space-2) 0; }
-.ef-share-row + .ef-share-row { border-top: 1px solid var(--mat-border); }
-.ef-share-row > .mat-field { gap: 0; }
-.ef-share-row > .mat-field:has(.mat-check) { flex: 1 1 8rem; min-width: 0; }
-/* the stepper of MatUi: two buttons of 44 px and the number between them */
-.ef-share-row > .mat-field:has([name$=".ShareFactor"]) { flex: none; width: 9.5rem; }
-.ef-share-row > .mat-field:has([name$=".Amount"]) { flex: none; width: 132px; }
-.ef-share-row .mat-check { min-height: 0; align-items: center; }
-.ef-share-row .mat-error:empty { display: none; }
-
-/* the label "Faktor" / "Fester Betrag" says what the split mode above already says: for screen readers only */
-.ef-share-row > .mat-field:not(:has(.mat-check)) > .mat-label {
-  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+/* ---- Meine Gruppen: one card per group, the whole card is the link ------------------------------------------------
+   The cards hold more than a tile of the gallery (the saldo with its pill, the members), so they are a little wider;
+   the foot stays at the bottom when the cards of a row differ in height. The initials of the group are a tile, not a
+   round avatar, so that a group never looks like a person. */
+.ms-grouplist { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
+.mat-card.ms-grouplist__item { display: flex; flex-direction: column; min-width: 0; }
+.ms-grouplist__body { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--mat-space-4); }
+.ms-grouplist__tile { flex: none; width: var(--mat-control-h); height: var(--mat-control-h); font-size: var(--mat-fs-md); font-weight: 700; }
+.ms-grouplist__name { overflow-wrap: anywhere; }
+.ms-grouplist__desc { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+/* the head, the body and the foot of the cards in one row line up (a subgrid of three rows per card); the space between
+   the rows of cards is the margin of a card, so that the parts of a card keep together */
+@supports (grid-template-rows: subgrid) {
+  .ms-grouplist { row-gap: 0; margin-bottom: calc(-1 * var(--mat-gap)); }
+  .mat-card.ms-grouplist__item { display: grid; grid-row: span 3; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); margin-bottom: var(--mat-gap); }
 }
 
-/* "Rest": adopts the open remainder in the field of this member with one tap */
-.ef-share-row > .ef-apply { flex: none; white-space: nowrap; }
-.ef-share-row > .ef-apply[hidden] { display: none; }
+/* ---- Group hub: the own saldo leads the key figures (two tiles wide, the largest figure) ---------------------------
+   On a phone the strip has two columns: the saldo takes the first row, the last tile fills its row. */
+.ms-balance-hero > .mat-stat:first-child { grid-column: span 2; }
+.ms-balance-hero > .mat-stat:first-child > .mat-stat__value { font-size: var(--mat-fs-3xl); }
+@media (max-width: 600px) {
+  .ms-balance-hero > .mat-stat:last-child:nth-child(even) { grid-column-end: span 2; }
+}
+@media (max-width: 340px) {
+  .ms-balance-hero > .mat-stat:first-child,
+  .ms-balance-hero > .mat-stat:last-child:nth-child(even) { grid-column: auto; }
+}
 
-/* the share of a member in "Individuelle Anteile", worked out while typing */
-.ef-share-preview { flex: none; margin-left: auto; color: var(--mat-text-muted); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* every stack of people keeps its initials readable: the avatars overlap by the width of their ring only (the members of
+   a group card, on the invitation and in the admin list, who pays whom in a settlement) */
+.mat-avatars > .mat-avatar + .mat-avatar { margin-left: calc(-1 * var(--mat-space-1)); }
 
-/* "Feste Beträge": what is still to be distributed, with the word (colour is never the only signal) */
-.ef-remaining { padding: var(--mat-space-2) var(--mat-space-3); border-radius: var(--mat-radius); background: var(--mat-surface-3); color: var(--mat-text-muted); font-size: var(--mat-fs-sm); font-weight: 700; }
-.ef-remaining:empty { display: none; }
-.ef-remaining.is-open { background: var(--mat-accent-soft-strong); color: var(--mat-accent-text); }
-.ef-remaining.is-ok { background: var(--mat-success-bg); color: var(--mat-success-text); }
-.ef-remaining.is-over { background: var(--mat-danger-bg); color: var(--mat-danger-text); }
+/* keyboard focus (A11Y-01): a card that is a link and the current segment of a segmented control draw MatUi's resting
+   shadow, which hides the ring of :focus-visible, so on focus the ring takes its place (MatUi's own token, which the
+   other controls draw too; the high-contrast themes set the resting shadow to none, so it is not combined with it).
+   The focused segment stands above its neighbours, so the current one does not cover its ring. */
+a.mat-card:focus-visible, .mat-card--link:focus-visible { box-shadow: var(--mat-focus-ring); }
+.mat-seg__btn:focus-visible,
+.mat-seg__btn[aria-pressed="true"]:focus-visible,
+.mat-seg__btn.is-active:focus-visible { position: relative; z-index: 1; box-shadow: var(--mat-focus-ring); }
+
+/* the filter by kind (Alle, Ausgaben, Zahlungen) does not wrap: on the narrowest phones it drops its counts (the tab says
+   the total) instead of making the page scroll sideways */
+@media (max-width: 359px) {
+  .ms-typefilter .mat-badge { display: none; }
+}
+
+/* ---- Share a group: three cards (the link, its management, the read-only link) ------------------------------------
+   A link is shown in full: mono text that wraps, in the frame of a read-only field, the copy button beside it (under it
+   when the card is too narrow for both, as on a phone). The buttons under the link: on a phone "Link teilen" has a line of
+   its own and the messengers share the next one, from 600 px they stand in one row. A settings row whose control is a
+   button (not a switch) has no hand cursor on its text, and its state pill stands beside the name. The two cards of the
+   management stand side by side and have the same height (the grid stretches them). */
+.ms-share__link { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--mat-space-2) var(--mat-space-3); }
+.ms-share__url {
+  flex: 1 1 18rem; min-width: 0; min-height: var(--mat-control-h);
+  display: flex; align-items: center;
+  padding: var(--mat-space-1) var(--mat-space-3);
+  background: var(--mat-surface-2); border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius);
+  color: var(--mat-text); font-size: var(--mat-fs-sm); line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ms-share__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mat-space-3); }
+.ms-share__actions > .mat-btn--primary { grid-column: 1 / -1; }
+@media (min-width: 600px) { .ms-share__actions { display: flex; flex-wrap: wrap; } }
+.ms-share__text { cursor: default; }
+.ms-share__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-1) var(--mat-space-2); }
+
+/* ---- Expense form (ef-*): three cards, the split is a list with one row per member --------------------------------
+   The lead of a row is the check (only while the mode chooses who takes part) and the avatar, the end the share that
+   js/expense-split.js works out. The field of the mode (persons, fixed amount) stands beside the row, on a phone under it.
+   The amount of an expense or a payment (ms-amount) is the large field (size="lg"), in strong figures of one width. */
+.ms-amount .mat-input { font-weight: 650; font-variant-numeric: tabular-nums; }
+.ms-amount .mat-input::placeholder { font-weight: 400; }
+
+/* the categories the group already uses, under the category field (its column on a wide screen) */
+.ef-cats { margin-top: calc(var(--mat-space-2) * -1); gap: var(--mat-space-2); }
+.ef-cats .mat-btn[aria-pressed="true"] { border-color: var(--mat-accent); background: var(--mat-accent-soft-strong); color: var(--mat-accent-text); }
+@media (min-width: 701px) { .ef-cats { grid-column: 2; } }
+
+.ef-share__lead { gap: var(--mat-space-3); }
+/* the row is a field (mat-item--field): its ring stands around the whole row, the part with the check draws none of its own */
+.ef-share > .mat-item__main:has(:focus-visible) { box-shadow: none; }
+.ef-share__check { display: flex; }
+/* with the split of the group nobody is chosen: the row is not a target then */
+.ef-share > label.mat-item__main:has(.ef-share__check[hidden]) { cursor: default; }
+.ef-share > label.mat-item__main:has(.ef-share__check[hidden]):hover,
+.ef-share > label.mat-item__main:has(.ef-share__check[hidden]):active { background: transparent; }
+/* a member who does not take part: muted, and the line under the name says so */
+.ef-share.is-out .mat-item__title { color: var(--mat-text-muted); font-weight: 500; }
+.ef-share.is-out .mat-avatar { background: var(--mat-surface-3); color: var(--mat-text-muted); }
+
+.ef-share > .ef-share__aside { gap: var(--mat-space-2); }
+.ef-share__factor { display: block; width: 8.5rem; }
+.ef-share__fixed { display: flex; align-items: center; gap: var(--mat-space-1); }
+.ef-share__fixed > .mat-input-group { width: 8.5rem; }
+.ef-share__fixed .mat-input { font-variant-numeric: tabular-nums; text-align: right; }
+@media (max-width: 599px) {
+  .ef-share { flex-wrap: wrap; }
+  .ef-share > .ef-share__aside { flex: 1 0 100%; justify-content: flex-end; margin-top: calc(var(--mat-space-2) * -1); padding: 0 var(--mat-item-pad) var(--mat-space-3); }
+}
+
+/* the receipts of a saved expense: tiles with the picture, the name, size and date, and the delete button beside the name */
+.ef-gallery { margin: 0; padding: 0; list-style: none; }
+.ef-receipt__foot { display: flex; align-items: center; gap: var(--mat-space-1); padding-right: var(--mat-space-2); min-width: 0; }
+.ef-receipt__foot > .mat-tile__body { flex: 1 1 auto; }
+.ef-receipt__actions { display: flex; flex: none; gap: var(--mat-space-1); }
+/* on a phone two receipts side by side (one tile of the full width would be a whole screen per receipt): the delete
+   button goes to the corner of the picture, so the name has the width of the tile and two lines */
+@media (max-width: 599px) {
+  .ef-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mat-space-3); }
+  .ef-receipt { position: relative; }
+  .ef-receipt__foot { padding-right: 0; }
+  .ef-receipt__actions { position: absolute; top: var(--mat-space-2); right: var(--mat-space-2); }
+  .ef-receipt .mat-tile__title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* ---- Payment form: "Von" and "An" with the arrow of the direction between them; on a phone one under the other ------
+   The arrow stands at the height of the selects: below their label (a line of the small size and the gap of the field). */
+.ms-transfer { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 0 var(--mat-space-3); }
+.ms-transfer__arrow { display: grid; place-items: center; height: var(--mat-control-h); margin-top: calc(var(--mat-fs-sm) * 1.5 + var(--mat-space-1)); color: var(--mat-accent-text); font-size: 1.25rem; }
+@media (max-width: 599px) {
+  .ms-transfer { grid-template-columns: minmax(0, 1fr); }
+  .ms-transfer__arrow { height: auto; margin: calc(var(--mat-space-2) * -1) 0 var(--mat-space-1); }
+}
 
 /* ---- Account ---------------------------------------------------------------------------------------------------- */
-.ms-profile-head { display: flex; align-items: center; gap: var(--mat-space-3); }
-.ms-profile-head__meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.ms-profile-head__name { font-size: var(--mat-fs-lg); font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
-.ms-profile-head__role { color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
+/* the head of the account page: one row of MatUi's item list, with a lead a step larger than mat-itemlist--lead-lg */
+.ms-profile-head { --mat-item-lead: 64px; }
+.ms-profile-head .mat-item__lead > .mat-avatar { font-size: var(--mat-fs-xl); }
 
-/* a line between the groups of a form that is laid out in columns */
-.ms-sep { margin: var(--mat-space-1) 0; border: 0; border-top: 1px solid var(--mat-border); }
+/* the heading of a form section is an h2 under the h1 of the page (A11Y), in the size MatUi gives its h3 */
+.mat-form__section-head > h2 { font-size: var(--mat-fs-lg); }
 
-/* a form around one button that stands in a line of other things (Als bezahlt verbuchen) */
-.ms-inline-form { display: inline-flex; margin: 0; }
-.ms-settle-actions { margin-top: var(--mat-space-2); }
-.ms-join-login { justify-content: center; }
-
-/* facts in a small tile (the overview of the administration): the value stands at the right end and does not break */
-.mat-kv.ms-kv--tile { grid-template-columns: minmax(0, 1fr) auto; gap: var(--mat-space-2) var(--mat-space-4); }
-.mat-kv.ms-kv--tile dd { margin: 0; text-align: right; white-space: nowrap; }
-
-/* the offline page: what works and what does not */
-.ms-offline-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--mat-space-3); }
-.ms-offline-list li { display: flex; align-items: flex-start; gap: var(--mat-space-3); }
-.ms-offline-list .mat-pill { flex: none; }
+/* the offline page: what works and what does not (the pills in one column, the texts lined up beside them) */
+.ms-offline-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--mat-space-3); }
+.ms-offline-list li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: start; }
+.ms-offline-list .mat-pill { justify-self: start; }

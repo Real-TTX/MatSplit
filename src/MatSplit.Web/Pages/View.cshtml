@@ -1,4 +1,5 @@
 @page
+@using MatSplit.Web.Pages.Groups
 @model MatSplit.Web.Pages.ViewModel
 @{
     var tabTx = MatSplit.Web.Pages.ViewModel.TabTransactions;
@@ -11,127 +12,101 @@
 
 @if (!Model.Found)
 {
-    <ms-card id="ro-missing" title="Nicht verfügbar" icon="link">
-        <p class="mat-muted">Dieser Nur-Lese-Link ist ungültig oder wurde deaktiviert.</p>
-    </ms-card>
+    <ms-empty-state id="ro-missing" framed="true" icon="link" title="Link nicht verfügbar"
+                    text="Dieser Nur-Lese-Link ist ungültig oder wurde deaktiviert. Frag in der Gruppe nach einem neuen Link."></ms-empty-state>
 }
 else
 {
-    @* The public read-only view: the figures of the group, two tabs (transactions, members) and the type filter. *@
-    <div class="mat-stack">
-        <div class="mat-grid mat-grid--3">
-            <div class="mat-card">
-                <div class="mat-card__body mat-stat">
-                    <span class="mat-stat__label">Ausgaben</span>
-                    <span class="mat-stat__value"><ms-money cents="@Model.Balance.TotalExpensesCents" currency="@Model.Currency"></ms-money></span>
-                </div>
-            </div>
-            <div class="mat-card">
-                <div class="mat-card__body mat-stat">
-                    <span class="mat-stat__label">Zahlungen</span>
-                    <span class="mat-stat__value"><ms-money cents="@Model.Balance.TotalPaymentsCents" currency="@Model.Currency"></ms-money></span>
-                </div>
-            </div>
-            <div class="mat-card mat-card--accent">
-                <div class="mat-card__body mat-stat">
-                    <span class="mat-stat__label">Offener Ausgleich</span>
-                    <span class="mat-stat__value"><ms-money cents="@Model.OpenSettlementCents" currency="@Model.Currency"></ms-money></span>
-                </div>
-            </div>
-        </div>
+    var currency = Model.Currency;
+    var open = Model.Balance.Settlements.Count;
 
-        <nav class="mat-tabs" aria-label="Ansicht">
-            <a class="mat-tab@(onTx ? " is-active" : string.Empty)" href="@Model.TabUrl(tabTx)"
-               aria-current="@(onTx ? "page" : null)">Transaktionen</a>
-            <a class="mat-tab@(!onTx ? " is-active" : string.Empty)" href="@Model.TabUrl(tabMem)"
-               aria-current="@(!onTx ? "page" : null)">Mitglieder (@Model.Members.Count)</a>
-        </nav>
+    @* The public read-only view of a group: the same figures and rows as the group pages, without anything to edit. *@
+    <div class="mat-stack mat-stack--lg">
+        <ms-stats id="ro-stats">
+            <ms-stat id="ro-expenses" label="Ausgaben" cents="@Model.Balance.TotalExpensesCents" currency="@currency"
+                     delta="@GroupText.Count(Model.ExpenseCount, "Ausgabe", "Ausgaben")"></ms-stat>
+            <ms-stat id="ro-payments" label="Zahlungen" cents="@Model.Balance.TotalPaymentsCents" currency="@currency"
+                     delta="@(GroupText.Count(Model.PaymentCount, "Zahlung", "Zahlungen") + " verbucht")"></ms-stat>
+            <ms-stat id="ro-open" label="Offener Ausgleich" cents="@Model.OpenSettlementCents" currency="@currency"
+                     tone="@(open > 0 ? "warning" : null)"
+                     delta="@(open > 0 ? GroupText.Count(open, "Überweisung offen", "Überweisungen offen") : "Alles ausgeglichen")"></ms-stat>
+            <ms-stat id="ro-people" label="Mitglieder" value="@Model.Members.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                     delta="@GroupText.Count(Model.PeopleCount, "Person", "Personen")"></ms-stat>
+        </ms-stats>
 
-        @if (onTx)
-        {
-            <section class="mat-list" id="ro-transactions" aria-label="Transaktionen">
-                <nav class="mat-tabs mat-tabs--pills" aria-label="Nach Typ filtern">
-                    <a class="mat-tab@(Model.ActiveType == tAll ? " is-active" : string.Empty)"
-                       href="@Model.TypeUrl(tAll)" aria-current="@(Model.ActiveType == tAll ? "page" : null)">Alle</a>
-                    <a class="mat-tab@(Model.ActiveType == tExp ? " is-active" : string.Empty)"
-                       href="@Model.TypeUrl(tExp)" aria-current="@(Model.ActiveType == tExp ? "page" : null)">Ausgaben</a>
-                    <a class="mat-tab@(Model.ActiveType == tPay ? " is-active" : string.Empty)"
-                       href="@Model.TypeUrl(tPay)" aria-current="@(Model.ActiveType == tPay ? "page" : null)">Zahlungen</a>
-                </nav>
+        <div class="mat-stack">
+            <ms-tabs id="ro-tabs" aria-label="Ansicht">
+                <ms-tab id="ro-tab-transaktionen" href="@Model.TabUrl(tabTx)" active="@onTx" label="Transaktionen"
+                        count="@(Model.ExpenseCount + Model.PaymentCount)"></ms-tab>
+                <ms-tab id="ro-tab-mitglieder" href="@Model.TabUrl(tabMem)" active="@(!onTx)" label="Mitglieder"
+                        count="@Model.Members.Count"></ms-tab>
+            </ms-tabs>
 
-                @if (Model.Transactions.Count == 0)
-                {
-                    <ms-empty-state id="ro-empty" title="Noch keine Transaktionen"
-                                    text="In dieser Ansicht gibt es noch nichts zu sehen." icon="expense"></ms-empty-state>
-                }
-                else
-                {
-                    <ul class="mat-itemlist mat-itemlist--inset" aria-label="Transaktionen">
-                        @foreach (var row in Model.Transactions)
-                        {
-                            <li class="mat-item">
-                                <div class="mat-item__main">
-                                    <span class="mat-item__lead"><span class="mat-item__tile"><ms-icon name="@row.Icon"></ms-icon></span></span>
-                                    <span class="mat-item__body">
-                                        <span class="mat-item__title">@row.Title</span>
-                                        <span class="mat-item__text">@row.Subtitle</span>
-                                    </span>
-                                    <span class="mat-item__end ms-item-amount">
-                                        <ms-money cents="@row.AmountCents" currency="@Model.Currency"></ms-money>
-                                        <small class="mat-muted">@MatSplit.Web.Pages.Groups.DetailsModel.RelativeDay(row.Date)</small>
-                                    </span>
-                                </div>
-                            </li>
-                        }
-                    </ul>
-                }
-            </section>
-        }
-        else
-        {
-            <ms-card id="ro-members" title="Kontostand pro Mitglied" icon="users"
-                     subtitle="Positiv bedeutet: bekommt Geld zurück." flush="true">
-                <ul class="mat-itemlist" aria-label="Kontostand pro Mitglied">
-                    @foreach (var b in Model.Balance.Balances)
+            @if (onTx)
+            {
+                <ms-list id="ro-transactions" aria-label="Transaktionen">
+                    @if (Model.ExpenseCount + Model.PaymentCount > 0)
                     {
-                        <li class="mat-item">
-                            <div class="mat-item__main">
-                                <span class="mat-item__lead"><ms-avatar name="@b.DisplayName"></ms-avatar></span>
-                                <span class="mat-item__body"><span class="mat-item__title">@b.DisplayName</span></span>
-                                <span class="mat-item__end">
-                                    <ms-money cents="@b.BalanceCents" currency="@Model.Currency" show-sign="true" strong="true"></ms-money>
-                                </span>
-                            </div>
-                        </li>
+                        <ms-seg id="ro-filter" aria-label="Nach Typ filtern" class="ms-typefilter">
+                            <ms-seg-item href="@Model.TypeUrl(tAll)" active="@(Model.ActiveType == tAll)" label="Alle"></ms-seg-item>
+                            <ms-seg-item href="@Model.TypeUrl(tExp)" active="@(Model.ActiveType == tExp)" label="Ausgaben"
+                                         count="@Model.ExpenseCount"></ms-seg-item>
+                            <ms-seg-item href="@Model.TypeUrl(tPay)" active="@(Model.ActiveType == tPay)" label="Zahlungen"
+                                         count="@Model.PaymentCount"></ms-seg-item>
+                        </ms-seg>
                     }
-                </ul>
-            </ms-card>
 
-            <ms-card id="ro-settlements" title="Ausgleichszahlungen" icon="balance"
-                     subtitle="Minimale Überweisungen, damit alle bei null stehen." flush="@(Model.Balance.Settlements.Count > 0)">
-                @if (Model.Balance.Settlements.Count == 0)
-                {
-                    <ms-alert id="ro-settled" tone="success" title="Alles ausgeglichen"
-                              text="Zurzeit schuldet niemand jemandem Geld."></ms-alert>
-                }
-                else
-                {
-                    <ul class="mat-itemlist" aria-label="Ausgleichszahlungen">
-                        @foreach (var s in Model.Balance.Settlements)
-                        {
-                            <li class="mat-item">
-                                <div class="mat-item__main">
-                                    <span class="mat-item__lead"><span class="mat-item__tile"><ms-icon name="ausgleich"></ms-icon></span></span>
-                                    <span class="mat-item__body"><span class="mat-item__title">@s.FromDisplayName → @s.ToDisplayName</span></span>
-                                    <span class="mat-item__end">
-                                        <ms-money cents="@s.AmountCents" currency="@Model.Currency" strong="true"></ms-money>
-                                    </span>
-                                </div>
-                            </li>
-                        }
-                    </ul>
-                }
-            </ms-card>
-        }
+                    @if (Model.Transactions.Count > 0)
+                    {
+                        var rows = new TransactionListView("ro-transaction-rows", Model.Transactions, currency, ReadOnly: true);
+                        <partial name="/Pages/Groups/_TransactionList.cshtml" model="rows" />
+                    }
+                    else if (Model.ExpenseCount + Model.PaymentCount == 0)
+                    {
+                        <ms-empty-state id="ro-empty" icon="expense" title="Noch keine Transaktionen"
+                                        text="Sobald die Gruppe die erste Ausgabe erfasst, steht sie hier."></ms-empty-state>
+                    }
+                    else
+                    {
+                        <ms-empty-state id="ro-none" icon="@(Model.ActiveType == tPay ? "ausgleich" : "expense")"
+                                        title="@(Model.ActiveType == tPay ? "Noch keine Zahlungen" : "Noch keine Ausgaben")"
+                                        text="In dieser Auswahl gibt es nichts zu sehen."
+                                        reset-url="@Model.TypeUrl(tAll)" reset-label="Alle Transaktionen zeigen"></ms-empty-state>
+                    }
+                </ms-list>
+            }
+            else
+            {
+                var members = new MemberBalanceListView("ro-member-rows", "Kontostand pro Mitglied", Model.MemberRows, currency,
+                    ShowRoles: false, ShowFigures: true, Inset: false);
+                var settlements = new SettlementListView("ro-settlement-rows", 0, Model.SettlementRows, currency, ReadOnly: true);
+
+                <ms-card id="ro-settlements" title="Ausgleichszahlungen" icon="ausgleich"
+                         subtitle="So wenige Überweisungen wie möglich, damit alle bei null stehen." flush="@(open > 0)">
+                    @if (open == 0)
+                    {
+                        <ms-empty-state id="ro-settled" icon="check-circle" title="Alles ausgeglichen"
+                                        text="Zurzeit schuldet niemand jemandem Geld."></ms-empty-state>
+                    }
+                    else
+                    {
+                        <partial name="/Pages/Groups/_Settlements.cshtml" model="settlements" />
+                    }
+                </ms-card>
+
+                <ms-card id="ro-members" title="Kontostand pro Mitglied" icon="users"
+                         subtitle="Plus heißt: bekommt Geld zurück, minus: schuldet Geld." flush="@(Model.MemberRows.Count > 0)">
+                    @if (Model.MemberRows.Count == 0)
+                    {
+                        <ms-empty-state id="ro-no-members" icon="users" title="Noch keine Mitglieder"
+                                        text="Die Gruppe hat noch niemanden eingeladen."></ms-empty-state>
+                    }
+                    else
+                    {
+                        <partial name="/Pages/Groups/_MemberBalances.cshtml" model="members" />
+                    }
+                </ms-card>
+            }
+        </div>
     </div>
 }

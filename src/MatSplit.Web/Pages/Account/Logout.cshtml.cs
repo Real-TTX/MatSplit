@@ -11,10 +11,10 @@ namespace MatSplit.Web.Pages.Account;
 /// a POST (no CSRF driven logout through a prefetched link) and is the last
 /// chance to warn link guests that their account is only reachable through the
 /// invite link. After a sign-in through MatIdentity the session there ends too.
+/// Like the sign-in it is a page without a menu: one card, one question.
 /// </summary>
 public class LogoutModel(
     CurrentUserService currentUser,
-    GroupService groups,
     HistoryService history,
     MatPlatformSettings platform) : PageModel
 {
@@ -24,14 +24,14 @@ public class LogoutModel(
     /// <summary>True for link guests without password.</summary>
     public bool IsAnonymousUser { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
+    public IActionResult OnGet()
     {
         if (!currentUser.IsAuthenticated)
         {
             return RedirectToPage("/Account/Login");
         }
 
-        await PreparePageAsync(cancellationToken);
+        PreparePage();
         return Page();
     }
 
@@ -69,21 +69,12 @@ public class LogoutModel(
         return RedirectToPage("/Account/Login");
     }
 
-    private async Task PreparePageAsync(CancellationToken cancellationToken)
+    private void PreparePage()
     {
         DisplayName = currentUser.DisplayName;
         IsAnonymousUser = currentUser.IsAnonymousUser;
 
-        var userId = currentUser.UserId;
-        if (userId is not null)
-        {
-            var memberships = await groups.ListGroupsForUserAsync(userId.Value, cancellationToken: cancellationToken);
-            this.SetMenuGroups(memberships.Select(x => new MenuGroupEntry(x.Id, x.Name)));
-        }
-
-        this.SetTitle("Abmelden", DisplayName, "logout");
-        this.SetBreadcrumb(
-            new BreadcrumbItem("Konto", "/Account/Profile"),
-            new BreadcrumbItem("Abmelden"));
+        this.SetTitle("Abmelden", $"Angemeldet als {DisplayName}");
+        ViewData[LayoutKeys.HideMenu] = true;
     }
 }

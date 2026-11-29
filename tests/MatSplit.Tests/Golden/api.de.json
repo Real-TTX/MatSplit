@@ -1,5 +1,5 @@
 {
-  "contract": 1,
+  "contract": 2,
   "app": {
     "id": "matsplit",
     "name": "MatSplit",
@@ -35,6 +35,7 @@
           "items": [
             "openAdmin",
             "openSettings",
+            "openConnections",
             "cleanupSessions"
           ]
         }
@@ -171,6 +172,13 @@
       "url": "/Admin/Settings"
     },
     {
+      "id": "openConnections",
+      "label": "Verbindungen",
+      "icon": "plug",
+      "kind": "link",
+      "url": "/Admin/Connections"
+    },
+    {
       "id": "cleanupSessions",
       "label": "Abgelaufene Sitzungen löschen",
       "icon": "broom",
@@ -178,7 +186,98 @@
     }
   ],
   "provides": [],
-  "consumes": [],
+  "consumes": [
+    {
+      "capability": "identity.oidc",
+      "version": 1,
+      "optional": true
+    }
+  ],
+  "contributes": {
+    "launchers": [
+      {
+        "id": "split",
+        "label": "MatSplit",
+        "icon": "/img/favicon.svg",
+        "url": "/Groups",
+        "accent": "#bf5610"
+      }
+    ],
+    "widgets": [
+      {
+        "id": "overview",
+        "label": "Geteilte Ausgaben",
+        "kind": "tiles",
+        "size": "medium",
+        "items": [
+          "groups",
+          "people",
+          "expenses30d",
+          "openSettlements"
+        ],
+        "icon": "dollar",
+        "url": "/Admin",
+        "audience": "admin",
+        "roles": [
+          "admin"
+        ]
+      },
+      {
+        "id": "lastActivity",
+        "label": "Letzte Buchung",
+        "kind": "stat",
+        "size": "small",
+        "items": [
+          "lastActivity"
+        ],
+        "icon": "clock",
+        "url": "/Admin",
+        "audience": "admin",
+        "roles": [
+          "admin"
+        ]
+      },
+      {
+        "id": "recentExpenses",
+        "label": "Letzte Ausgaben",
+        "kind": "list",
+        "size": "medium",
+        "items": [],
+        "icon": "list",
+        "url": "/Admin/Groups",
+        "audience": "admin",
+        "roles": [
+          "admin"
+        ]
+      }
+    ],
+    "quickActions": [
+      {
+        "launcher": "split",
+        "label": "Neue Ausgabe",
+        "icon": "plus",
+        "url": "/Groups/Expenses/New"
+      },
+      {
+        "launcher": "split",
+        "label": "Neue Gruppe",
+        "icon": "users",
+        "url": "/Groups/Edit"
+      },
+      {
+        "launcher": "split",
+        "label": "Meine Gruppen",
+        "icon": "folder",
+        "url": "/Groups"
+      },
+      {
+        "launcher": "split",
+        "label": "Mein Konto",
+        "icon": "user",
+        "url": "/Account/Profile"
+      }
+    ]
+  },
   "roles": [
     {
       "key": "admin",
@@ -193,6 +292,10 @@
     "/api/health",
     "/api/state",
     "/api/configure",
-    "/api/actions"
+    "/api/actions",
+    "/api/bindings",
+    "/api/connections",
+    "/api/widgets",
+    "/api/quotas"
   ]
 }

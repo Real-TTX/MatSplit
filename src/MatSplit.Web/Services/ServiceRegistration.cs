@@ -19,6 +19,9 @@ public static class ServiceRegistration
 
         services.AddHttpContextAccessor();
 
+        // The figures of the platform tiles are kept for a few seconds (InstanceStatusService): MatOS polls /api/state for its widgets.
+        services.AddMemoryCache();
+
         // Infrastructure
         services.AddSingleton<AuditInterceptor>();
 

@@ -20,7 +20,9 @@ Sync-API, Installations-Hinweis und die Eigenheiten von iOS und Android.
 | `src/MatSplit.Web/wwwroot/manifest.webmanifest` | Manifest |
 | `src/MatSplit.Web/wwwroot/img/` | Icons (`icon-192/512` any, `icon-maskable-*`, `apple-touch-icon`, `favicon.svg/-32.png`) und `splash/` |
 
-Registriert wird der Service Worker vom Layout (`navigator.serviceWorker.register('/sw.js')`).
+Registriert wird der Service Worker von `js/site.js` (`navigator.serviceWorker.register('/sw.js')`, kein Inline-Skript
+im Layout). Der Installationshinweis erscheint nur in der App mit Menue, nicht auf Anmeldung, Einladung, Fehlerseiten oder
+der Nur-Lese-Ansicht. Die Offline-Seite (`offline.html`) holt ihr Skript aus `js/offline-page.js`.
 
 ### Einbindung im Layout
 
@@ -65,7 +67,7 @@ die Sicheren Bereiche (`--mat-safe-*`).
 
 | Funktion | Offline | Bemerkung |
 | --- | --- | --- |
-| App-Shell (CSS, JS, Logo, Icons) | ja | Precache beim `install`, `CACHE_VERSION` = `v8` |
+| App-Shell (CSS, JS, Logo, Icons) | ja | Precache beim `install`, `CACHE_VERSION` = `v10` |
 | Bereits besuchte Seiten | nein | HTML ist benutzerspezifisch, wird nie gecacht |
 | Navigation ohne Netz | Fallback | `offline.html` mit Status und Warteschlange |
 | Neue **Ausgabe** erfassen | ja | landet in IndexedDB `pendingExpenses` |

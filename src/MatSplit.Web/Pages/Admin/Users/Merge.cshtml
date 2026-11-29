@@ -1,30 +1,70 @@
 @page
 @model MatSplit.Web.Pages.Admin.Users.MergeModel
+@{
+    string[] steps = ["Konten wählen", "Vorschau prüfen", "Zusammenführen"];
+}
 
 <div class="mat-stack">
-    <ms-alert id="merge-info" tone="info" title="Doppeltes Konto aufräumen"
-              text="Mitgliedschaften, bezahlte Ausgaben, Anteile und Zahlungen der Quelle werden auf das Ziel übertragen. Die Quelle wird danach gelöscht und dauerhaft auf das Ziel verwiesen."></ms-alert>
+    @* The way through the merge: choose the accounts, check what moves, confirm in the dialog. *@
+    <div class="mat-stack mat-stack--sm">
+        <p class="mat-text-muted mat-fs-sm mat-mb-0" id="merge-status">Schritt @Model.Step von @steps.Length: @steps[Model.Step - 1]</p>
+        <ol class="mat-steps" aria-labelledby="merge-status">
+            @for (var i = 1; i <= steps.Length; i++)
+            {
+                if (i < Model.Step)
+                {
+                    <li class="is-done"><span class="mat-sr-only">Schritt @i, @steps[i - 1], erledigt</span></li>
+                }
+                else if (i == Model.Step)
+                {
+                    <li class="is-active" aria-current="step"><span class="mat-sr-only">Schritt @i, @steps[i - 1], aktuell</span></li>
+                }
+                else
+                {
+                    <li><span class="mat-sr-only">Schritt @i, @steps[i - 1]</span></li>
+                }
+            }
+        </ol>
+    </div>
 
-    <ms-card id="merge-select" title="Konten auswählen" icon="merge">
+    @if (!Model.CanMerge)
+    {
+        <ms-alert id="merge-info" tone="info" title="Doppeltes Konto aufräumen"
+                  text="Mitgliedschaften, bezahlte Ausgaben, Anteile und Zahlungen der Quelle gehen auf das Ziel über. Die Quelle wird danach gelöscht und verweist dauerhaft auf das Ziel."></ms-alert>
+    }
+
+    <ms-card id="merge-select" title="Konten wählen" icon="merge">
         <ms-form id="merge-select-form" method="get" columns="2">
             <ms-field id="merge-source" name="sourceId" type="select" label="Quelle (wird gelöscht)"
-                      items="Model.SourceOptions" option-label="Bitte wählen"
+                      value="@Model.Source?.UserId.ToString()" choices="Model.SourceChoices"
+                      source-url="@($"/Admin/Users/Merge?handler=Users&pick={MergeModel.PickSource}")" source-with="targetId"
+                      option-label="Konto suchen" required="true" data-msg-required="Bitte die Quelle wählen."
                       hint="Das doppelt angelegte Konto, z. B. „Horsti“."></ms-field>
             <ms-field id="merge-target" name="targetId" type="select" label="Ziel (bleibt bestehen)"
-                      items="Model.TargetOptions" option-label="Bitte wählen"
+                      value="@Model.Target?.UserId.ToString()" choices="Model.TargetChoices"
+                      source-url="@($"/Admin/Users/Merge?handler=Users&pick={MergeModel.PickTarget}")" source-with="sourceId"
+                      option-label="Konto suchen" required="true" data-msg-required="Bitte das Ziel wählen."
                       hint="Das Konto, das alle Daten übernimmt, z. B. „Horst“."></ms-field>
 
             <ms-button-row id="merge-select-buttons">
-                <ms-button id="merge-preview" kind="primary" icon="search" label="Vorschau anzeigen"></ms-button>
-                <ms-button id="merge-back" kind="secondary" icon="back" label="Zurück"
-                           type="button" href="/Admin/Users"></ms-button>
+                @if (Model.CanMerge)
+                {
+                    @* The merge below is the main action now; the way out is there as well. *@
+                    <ms-button id="merge-preview" kind="secondary" icon="refresh" label="Vorschau aktualisieren"></ms-button>
+                }
+                else
+                {
+                    <ms-button id="merge-preview" kind="primary" icon="arrow-right" label="Vorschau anzeigen"></ms-button>
+                    <ms-button id="merge-back" kind="ghost" icon="x" label="Abbrechen" end="true"
+                               type="button" href="/Admin/Users"></ms-button>
+                }
             </ms-button-row>
         </ms-form>
     </ms-card>
 
     @if (!string.IsNullOrWhiteSpace(Model.Problem))
     {
-        <ms-alert id="merge-problem" tone="error" text="@Model.Problem"></ms-alert>
+        <ms-alert id="merge-problem" tone="error" title="So geht es nicht" text="@Model.Problem"></ms-alert>
     }
 
     @if (Model.Source is not null || Model.Target is not null)
@@ -32,84 +72,40 @@
         <div class="mat-grid mat-grid--2">
             @if (Model.Source is not null)
             {
-                <ms-card id="merge-source-card" title="@Model.Source.DisplayName"
-                         subtitle="Quelle – wird nach dem Zusammenführen gelöscht"
-                         icon="user" tone="danger">
-                    <dl class="mat-kv">
-                        <dt>Rolle</dt>
-                        <dd>@Model.Source.RoleLabel@(Model.Source.IsAnonymous ? " (anonym)" : string.Empty)</dd>
-                        <dt>E-Mail</dt>
-                        <dd>@(string.IsNullOrWhiteSpace(Model.Source.Email) ? "–" : Model.Source.Email)</dd>
-                        <dt>PayPal</dt>
-                        <dd>@(string.IsNullOrWhiteSpace(Model.Source.PayPalAddress) ? "–" : Model.Source.PayPalAddress)</dd>
-                        <dt>Mitgliedschaften</dt>
-                        <dd>@Model.Source.GroupCount</dd>
-                        <dt>Gruppen</dt>
-                        <dd>@Model.Source.GroupsText</dd>
-                        <dt>Bezahlte Ausgaben</dt>
-                        <dd>
-                            @Model.Source.ExpenseCount
-                            (<ms-money cents="@Model.Source.ExpenseTotalCents" currency="@Model.Currency"></ms-money>)
-                        </dd>
-                        <dt>Anteile</dt>
-                        <dd>@Model.Source.ShareCount</dd>
-                        <dt>Zahlungen</dt>
-                        <dd>@Model.Source.PaymentCount</dd>
-                    </dl>
-                </ms-card>
+                <partial name="_MergePreviewCard" model="@(new MergePreviewCard("merge-source-card", Model.Source, "Quelle – wird nach dem Zusammenführen gelöscht", "Wird gelöscht", "error", Model.Currency))" />
             }
-
             @if (Model.Target is not null)
             {
-                <ms-card id="merge-target-card" title="@Model.Target.DisplayName"
-                         subtitle="Ziel – übernimmt alle Daten"
-                         icon="user" tone="success">
-                    <dl class="mat-kv">
-                        <dt>Rolle</dt>
-                        <dd>@Model.Target.RoleLabel@(Model.Target.IsAnonymous ? " (anonym)" : string.Empty)</dd>
-                        <dt>E-Mail</dt>
-                        <dd>@(string.IsNullOrWhiteSpace(Model.Target.Email) ? "–" : Model.Target.Email)</dd>
-                        <dt>PayPal</dt>
-                        <dd>@(string.IsNullOrWhiteSpace(Model.Target.PayPalAddress) ? "–" : Model.Target.PayPalAddress)</dd>
-                        <dt>Mitgliedschaften</dt>
-                        <dd>@Model.Target.GroupCount</dd>
-                        <dt>Gruppen</dt>
-                        <dd>@Model.Target.GroupsText</dd>
-                        <dt>Bezahlte Ausgaben</dt>
-                        <dd>
-                            @Model.Target.ExpenseCount
-                            (<ms-money cents="@Model.Target.ExpenseTotalCents" currency="@Model.Currency"></ms-money>)
-                        </dd>
-                        <dt>Anteile</dt>
-                        <dd>@Model.Target.ShareCount</dd>
-                        <dt>Zahlungen</dt>
-                        <dd>@Model.Target.PaymentCount</dd>
-                    </dl>
-                </ms-card>
+                <partial name="_MergePreviewCard" model="@(new MergePreviewCard("merge-target-card", Model.Target, "Ziel – übernimmt alle Daten", "Bleibt", "ok", Model.Currency))" />
             }
         </div>
     }
 
     @if (Model.CanMerge)
     {
-        var confirmText = $"„{Model.Source!.DisplayName}“ endgültig in „{Model.Target!.DisplayName}“ zusammenführen?";
+        var source = Model.Source!;
+        var target = Model.Target!;
+        var confirmText = $"„{source.DisplayName}“ endgültig in „{target.DisplayName}“ zusammenführen? Das lässt sich nicht rückgängig machen.";
 
-        <ms-card id="merge-confirm" title="Zusammenführen bestätigen" icon="warning" tone="warning"
-                 subtitle="Dieser Schritt kann nicht automatisch zurückgenommen werden.">
+        <ms-card id="merge-confirm" title="Zusammenführen bestätigen" icon="warning" badge="Nicht umkehrbar" badge-tone="warn">
             <ms-form id="merge-confirm-form">
-                <ms-field id="merge-confirm-source" name="sourceId" type="hidden" value="@Model.Source!.UserId"></ms-field>
-                <ms-field id="merge-confirm-target" name="targetId" type="hidden" value="@Model.Target!.UserId"></ms-field>
+                <ms-field id="merge-confirm-source" name="sourceId" type="hidden" value="@source.UserId.ToString()"></ms-field>
+                <ms-field id="merge-confirm-target" name="targetId" type="hidden" value="@target.UserId.ToString()"></ms-field>
 
-                <ms-field id="merge-summary" type="static" label="Wird verschoben">
-                    @Model.Source.GroupCount Mitgliedschaften, @Model.Source.ExpenseCount Ausgaben,
-                    @Model.Source.ShareCount Anteile und @Model.Source.PaymentCount Zahlungen
-                    von „@Model.Source.DisplayName“ nach „@Model.Target.DisplayName“.
-                </ms-field>
+                <p id="merge-summary" class="mat-mb-0">
+                    @MergePreviewCard.Count(source.GroupCount, "Mitgliedschaft", "Mitgliedschaften"),
+                    @MergePreviewCard.Count(source.ExpenseCount, "Ausgabe", "Ausgaben"),
+                    @MergePreviewCard.Count(source.ShareCount, "Anteil", "Anteile") und
+                    @MergePreviewCard.Count(source.PaymentCount, "Zahlung", "Zahlungen")
+                    gehen von <strong>@source.DisplayName</strong> auf <strong>@target.DisplayName</strong> über.
+                    <span class="mat-text-muted">Danach ist „@source.DisplayName“ gelöscht und kann sich nicht mehr anmelden.</span>
+                </p>
 
                 <ms-button-row id="merge-confirm-buttons">
-                    <ms-button id="merge-run" kind="primary" icon="merge" label="Jetzt zusammenführen"
+                    <ms-button id="merge-run" kind="danger" icon="merge" label="Jetzt zusammenführen"
                                confirm="@confirmText"></ms-button>
-                    <ms-button id="merge-abort" kind="secondary" icon="back" label="Abbrechen"
+                    @* The way out looks the same in both steps: a ghost button at the far end. *@
+                    <ms-button id="merge-abort" kind="ghost" icon="x" label="Abbrechen" end="true"
                                type="button" href="/Admin/Users"></ms-button>
                 </ms-button-row>
             </ms-form>

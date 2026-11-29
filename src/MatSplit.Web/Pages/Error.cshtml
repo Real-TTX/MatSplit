@@ -1,31 +1,47 @@
 @page
 @model MatSplit.Web.Pages.ErrorModel
-
-<ms-card id="error-card" title="@Model.Headline" subtitle="@($"Fehler {Model.Status}")"
-         icon="warning">
-    <div class="mat-stack">
-    <p>@Model.Message</p>
-
-    @if (!string.IsNullOrWhiteSpace(Model.OriginalPath))
+@{
+    // The picture of the empty state follows the kind of error: nothing found, no right, not signed in, anything else.
+    var icon = Model.Status switch
     {
-        <dl class="mat-kv">
-            <dt>Adresse</dt>
-            <dd class="mat-muted">@Model.OriginalPath</dd>
-        </dl>
-    }
+        StatusCodes.Status404NotFound => "search",
+        StatusCodes.Status403Forbidden => "shield",
+        StatusCodes.Status401Unauthorized => "user",
+        _ => "alert"
+    };
 
-    @if (Model.ShowRequestId)
+    // The number to look for in the log only where something went wrong on the way (not for a missing page or a missing right).
+    var showRequestId = Model.ShowRequestId && Model.Status is >= 500 or StatusCodes.Status400BadRequest;
+}
+
+@* A page without a menu: the empty state of MatUi says what happened, the buttons lead back, the details for a report below. *@
+<ms-empty-state id="error-state" icon="@icon" title="@Model.Headline" text="@Model.Message" class="mat-py-2"></ms-empty-state>
+
+<ms-button-row id="error-buttons" divider="false">
+    <ms-button id="error-home" kind="primary" icon="home" label="Zur Startseite"
+               type="button" href="/" full-width="true"></ms-button>
+    @if (!Model.IsSignedIn)
     {
-        <ms-field id="error-request" type="static" label="Vorgangsnummer"
-                  value="@Model.RequestId"
-                  hint="Diese Nummer hilft beim Suchen im Server-Log."></ms-field>
+        <ms-button id="error-login" kind="secondary" icon="login" label="Zur Anmeldung"
+                   type="button" href="/Account/Login" full-width="true"></ms-button>
     }
+</ms-button-row>
 
-    <div class="mat-row">
-        <ms-button id="error-home" kind="primary" icon="home" label="Zur Startseite"
-                   type="button" href="/"></ms-button>
-        <ms-button id="error-login" kind="secondary" icon="user" label="Zur Anmeldung"
-                   type="button" href="/Account/Login"></ms-button>
+@if (!string.IsNullOrWhiteSpace(Model.OriginalPath) || showRequestId)
+{
+    <div class="mat-stack mat-stack--sm">
+        @if (!string.IsNullOrWhiteSpace(Model.OriginalPath))
+        {
+            <dl class="mat-kv">
+                <dt>Adresse</dt>
+                <dd class="mat-mono mat-text-break">@Model.OriginalPath</dd>
+            </dl>
+        }
+
+        @if (showRequestId)
+        {
+            <ms-field id="error-request" type="static" label="Vorgangsnummer" value="@Model.RequestId"
+                      copy="true" mono="true" hint="Diese Nummer hilft beim Suchen im Server-Log."></ms-field>
+        }
     </div>
-    </div>
-</ms-card>
+}

@@ -9,10 +9,9 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 namespace MatSplit.Web.Pages.Groups;
 
 /// <summary>
-/// List of all groups the current user belongs to. Administrators see every
-/// group of the installation. Search, sorting and paging happen in memory
-/// because the service layer only offers a paged query for the admin area and
-/// the per user group count is small.
+/// List of all groups the current user belongs to, with the key figures across them on top (what the user gets back, what
+/// they owe, the open settlements, the number of groups). Search, sorting and paging happen in memory because the service
+/// layer only offers a paged query for the admin area and the per user group count is small.
 /// </summary>
 public class IndexModel(
     CurrentUserService currentUser,
@@ -42,12 +41,35 @@ public class IndexModel(
     /// <summary>False for link guests, who may not open groups of their own.</summary>
     public bool CanCreateGroup => currentUser.CanCreateGroup;
 
-    /// <summary>
-    /// Highest total-expenses value among the groups on the current page.
-    /// Used purely visually to scale the progress bar of the mobile group
-    /// cards (each bar shows its share of the biggest spender). 0 when empty.
-    /// </summary>
-    public long MaxExpensesCents { get; private set; }
+    /// <summary>Number of groups the user belongs to (without search).</summary>
+    public int GroupCount { get; private set; }
+
+    /// <summary>What the user gets back, per currency (only the currencies with an amount).</summary>
+    public IReadOnlyList<CurrencyAmount> CreditTotals { get; private set; } = [];
+
+    /// <summary>What the user owes, per currency, as positive amounts (only the currencies with an amount).</summary>
+    public IReadOnlyList<CurrencyAmount> DebtTotals { get; private set; } = [];
+
+    /// <summary>Number of groups in which the user gets money back.</summary>
+    public int CreditGroupCount { get; private set; }
+
+    /// <summary>Number of groups in which the user owes money.</summary>
+    public int DebtGroupCount { get; private set; }
+
+    /// <summary>Open settlement transfers across all groups of the user.</summary>
+    public int OpenSettlementCount { get; private set; }
+
+    /// <summary>Number of groups that have open settlement transfers.</summary>
+    public int SettlementGroupCount { get; private set; }
+
+    /// <summary>Different people across all groups of the user (the user included).</summary>
+    public int PeopleCount { get; private set; }
+
+    /// <summary>The currency most groups use; an amount of 0 is shown in it.</summary>
+    public string MainCurrency { get; private set; } = "EUR";
+
+    /// <summary>True when the search is in effect.</summary>
+    public bool HasSearch => !string.IsNullOrWhiteSpace(Search);
 
     /// <summary>Options of the sort dropdown, the current key is preselected.</summary>
     public IReadOnlyList<SelectListItem> SortOptions { get; private set; } = [];
@@ -73,10 +95,21 @@ public class IndexModel(
         }
 
         this.SetMenuGroups(all.Select(g => new MenuGroupEntry(g.Id, g.Name, manageFlags[g.Id])).ToList());
-        this.SetTitle("Meine Gruppen", "Deine Gruppen", "group");
+        this.SetTitle("Meine Gruppen", "Gemeinsame Ausgaben, Gruppe für Gruppe", "group");
         // Start page: no breadcrumb (a single "Gruppen" crumb would only echo the title).
 
         SortOptions = BuildSortOptions(Sort);
+
+        // One balance snapshot per group (N+1, the per user group count is small): the own saldo of every card and the
+        // key figures across all groups, whatever the search and the page.
+        var snapshots = new Dictionary<long, BalanceResult>(all.Count);
+
+        foreach (var group in all)
+        {
+            snapshots[group.Id] = await balances.CalculateBalancesAsync(group.Id, cancellationToken);
+        }
+
+        Summarize(all, snapshots, userId);
 
         var matching = SortGroups(Filter(all, Search), Sort);
         var (page, pageSize) = Paging.Normalize(PageNumber, Paging.DefaultPageSize);
@@ -92,11 +125,7 @@ public class IndexModel(
         foreach (var group in matching.Skip(Paging.Skip(page, pageSize)).Take(pageSize))
         {
             var members = await groups.ListMembersAsync(group.Id, cancellationToken);
-
-            // One full balance snapshot per row (N+1): needed for the member's
-            // own saldo shown on the mobile group cards. TotalExpensesCents is
-            // taken from the same snapshot, so no extra expense query is issued.
-            var balance = await balances.CalculateBalancesAsync(group.Id, cancellationToken);
+            var balance = snapshots[group.Id];
             var ownBalanceCents = balance.Balances
                 .FirstOrDefault(b => b.UserId == userId)?.BalanceCents ?? 0;
 
@@ -117,11 +146,82 @@ public class IndexModel(
                 balance.TotalExpensesCents,
                 ownBalanceCents,
                 lastActivity,
-                manageFlags[group.Id]));
+                manageFlags[group.Id],
+                [.. members.Select(m => m.User?.DisplayName ?? "Unbekannt")]));
         }
 
-        MaxExpensesCents = rows.Count > 0 ? rows.Max(r => r.TotalExpensesCents) : 0;
         Result = new PagedResult<GroupRow>(rows, page, pageSize, matching.Count);
+    }
+
+    /// <summary>
+    /// The amounts as text: one amount ("120,00 €"), several currencies joined ("120,00 € + 45,00 CHF"), nothing as 0 in
+    /// the main currency.
+    /// </summary>
+    public static string AmountsText(IReadOnlyList<CurrencyAmount> amounts, string mainCurrency)
+    {
+        ArgumentNullException.ThrowIfNull(amounts);
+
+        return amounts.Count == 0
+            ? MsHtml.FormatMoney(0, mainCurrency)
+            : string.Join(" + ", amounts.Select(a => MsHtml.FormatMoney(a.Cents, a.Currency)));
+    }
+
+    /// <summary>The muted line at the foot of a group card: "439,50 € ausgegeben · aktiv vor 2 Tagen".</summary>
+    public static string FootText(GroupRow group, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+
+        var spent = group.TotalExpensesCents > 0
+            ? MsHtml.FormatMoney(group.TotalExpensesCents, group.Currency) + " ausgegeben"
+            : "Noch keine Ausgaben";
+
+        return spent + " · aktiv " + GroupText.Activity(group.LastActivityUtc, nowUtc);
+    }
+
+    /// <summary>Adds up the own saldo and the open settlements of all groups of the user.</summary>
+    private void Summarize(IReadOnlyList<Group> all, IReadOnlyDictionary<long, BalanceResult> snapshots, long userId)
+    {
+        var credits = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var debts = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var people = new HashSet<long>();
+
+        GroupCount = all.Count;
+        MainCurrency = all
+            .GroupBy(g => g.Currency, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .Select(g => g.Key)
+            .FirstOrDefault() ?? "EUR";
+
+        foreach (var group in all)
+        {
+            var snapshot = snapshots[group.Id];
+            var own = snapshot.Balances.FirstOrDefault(b => b.UserId == userId)?.BalanceCents ?? 0;
+
+            if (own > 0)
+            {
+                credits[group.Currency] = credits.GetValueOrDefault(group.Currency) + own;
+                CreditGroupCount++;
+            }
+            else if (own < 0)
+            {
+                debts[group.Currency] = debts.GetValueOrDefault(group.Currency) - own;
+                DebtGroupCount++;
+            }
+
+            if (snapshot.Settlements.Count > 0)
+            {
+                OpenSettlementCount += snapshot.Settlements.Count;
+                SettlementGroupCount++;
+            }
+
+            people.UnionWith(snapshot.Balances.Where(b => b.ShareFactor > 0).Select(b => b.UserId));
+        }
+
+        // the main currency first, the others after it
+        var main = MainCurrency;
+        CreditTotals = [.. credits.OrderBy(c => !string.Equals(c.Key, main, StringComparison.OrdinalIgnoreCase)).ThenBy(c => c.Key).Select(c => new CurrencyAmount(c.Key, c.Value))];
+        DebtTotals = [.. debts.OrderBy(d => !string.Equals(d.Key, main, StringComparison.OrdinalIgnoreCase)).ThenBy(d => d.Key).Select(d => new CurrencyAmount(d.Key, d.Value))];
+        PeopleCount = people.Count;
     }
 
     /// <summary>
@@ -193,6 +293,7 @@ public class IndexModel(
     /// <param name="OwnBalanceCents">Current user's saldo in this group (positive = credit).</param>
     /// <param name="LastActivityUtc">Timestamp of the newest history entry.</param>
     /// <param name="CanManage">True when the user may edit the group.</param>
+    /// <param name="MemberNames">Display names of the members, in the order they joined (the avatars of the card).</param>
     public sealed record GroupRow(
         long Id,
         string Name,
@@ -203,5 +304,11 @@ public class IndexModel(
         long TotalExpensesCents,
         long OwnBalanceCents,
         DateTime LastActivityUtc,
-        bool CanManage);
+        bool CanManage,
+        IReadOnlyList<string>? MemberNames = null);
+
+    /// <summary>An amount in one currency.</summary>
+    /// <param name="Currency">Currency code.</param>
+    /// <param name="Cents">Amount in cents.</param>
+    public sealed record CurrencyAmount(string Currency, long Cents);
 }

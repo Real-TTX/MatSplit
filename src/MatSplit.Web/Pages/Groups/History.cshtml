@@ -1,15 +1,61 @@
 @page
 @model MatSplit.Web.Pages.Groups.HistoryModel
+@using MatSplit.Web.Pages.Groups
+@{
+    // One row of the feed: the person (initials, "System" as a tile), who did what, the subject and the time, the amount.
+    async Task EntryRow(HistoryEntry entry)
+    {
+        var actor = HistoryModel.ActorName(entry);
+        var detail = HistoryModel.FeedDetail(entry);
+        var money = HistoryModel.FeedAmount(entry);
 
+        <li class="mat-item mat-item--wrap mat-item--top">
+            <div class="mat-item__main">
+                <span class="mat-item__lead">
+                    @if (entry.User is null)
+                    {
+                        <span class="mat-item__tile"><ms-icon name="settings"></ms-icon></span>
+                    }
+                    else
+                    {
+                        <ms-avatar name="@actor"></ms-avatar>
+                    }
+                </span>
+                <span class="mat-item__body">
+                    <span class="mat-item__title">@actor <span class="mat-fw-normal">@HistoryModel.FeedSentence(entry)</span></span>
+                    <span class="mat-item__text">
+                        @if (detail is not null)
+                        {
+                            <span>@detail</span><span aria-hidden="true"> · </span>
+                        }
+                        <time datetime="@HistoryModel.IsoTime(entry.CreateDate)">@Model.FeedTime(entry.CreateDate)</time>
+                    </span>
+                </span>
+                @if (money is not null)
+                {
+                    <span class="mat-item__end">
+                        <span class="mat-item__note mat-item__note--strong">
+                            <ms-money cents="@money.Cents" currency="@money.Currency"></ms-money>
+                        </span>
+                    </span>
+                }
+            </div>
+        </li>
+    }
+}
 
 <ms-list id="history">
 
     <ms-toolbar id="history-filter"
                 action="/Groups/History"
-                reset-url="@($"/Groups/History?groupId={Model.GroupId}")"
-                preserve="groupId,filter">
+                reset-url="@Model.ResetUrl"
+                preserve="groupId"
+                count="@Model.Result.TotalCount" count-label="Einträge" count-label-one="Eintrag">
         <ms-field id="history-search" name="search" type="search" label="Suche"
                   value="@Model.Search" placeholder="Text, Typ oder Person"></ms-field>
+        @* The type is a filter like the others (LIST-03): four exclusive choices, so radios (FORM-12), in the Filter dialog. *@
+        <ms-field id="history-type" name="filter" type="radio" label="Typ"
+                  items="Model.TypeOptions"></ms-field>
         <ms-field id="history-action" name="action" type="select" label="Aktion"
                   items="Model.ActionOptions" option-label="Alle"></ms-field>
         <ms-field id="history-from" name="fromDate" type="date" label="Von"
@@ -20,74 +66,49 @@
                   items="Model.SortOptions"></ms-field>
     </ms-toolbar>
 
-    <nav class="mat-tabs mat-tabs--pills" aria-label="Aktivitäten filtern">
-        <a class="mat-tab@(Model.ActiveFilter == MatSplit.Web.Pages.Groups.HistoryModel.FilterAll ? " is-active" : string.Empty)"
-           href="@Model.BuildFilterUrl(MatSplit.Web.Pages.Groups.HistoryModel.FilterAll)"
-           aria-current="@(Model.ActiveFilter == MatSplit.Web.Pages.Groups.HistoryModel.FilterAll ? "page" : null)">Alle</a>
-        <a class="mat-tab@(Model.ActiveFilter == MatSplit.Web.Pages.Groups.HistoryModel.FilterExpenses ? " is-active" : string.Empty)"
-           href="@Model.BuildFilterUrl(MatSplit.Web.Pages.Groups.HistoryModel.FilterExpenses)"
-           aria-current="@(Model.ActiveFilter == MatSplit.Web.Pages.Groups.HistoryModel.FilterExpenses ? "page" : null)">Ausgaben</a>
-        <a class="mat-tab@(Model.ActiveFilter == MatSplit.Web.Pages.Groups.HistoryModel.FilterPayments ? " is-active" : string.Empty)"
-           href="@Model.BuildFilterUrl(MatSplit.Web.Pages.Groups.HistoryModel.FilterPayments)"
-           aria-current="@(Model.ActiveFilter == MatSplit.Web.Pages.Groups.HistoryModel.FilterPayments ? "page" : null)">Zahlungen</a>
-        <a class="mat-tab@(Model.ActiveFilter == MatSplit.Web.Pages.Groups.HistoryModel.FilterJoins ? " is-active" : string.Empty)"
-           href="@Model.BuildFilterUrl(MatSplit.Web.Pages.Groups.HistoryModel.FilterJoins)"
-           aria-current="@(Model.ActiveFilter == MatSplit.Web.Pages.Groups.HistoryModel.FilterJoins ? "page" : null)">Beitritte</a>
-    </nav>
-
     @if (Model.Entries.Count > 0)
     {
-        <ms-table id="history-table" caption="Aktivitätsprotokoll der Gruppe">
-            <thead>
-                <tr>
-                    <th scope="col">Zeitpunkt</th>
-                    <th scope="col">Person</th>
-                    <th scope="col">Aktion</th>
-                    <th scope="col">Details</th>
-                    <th scope="col" class="mat-num">Betrag</th>
-                </tr>
-            </thead>
-            <tbody>
+        @if (Model.GroupByDay)
+        {
+            <ul class="mat-itemlist mat-itemlist--inset mat-itemlist--sticky" id="history-feed" aria-label="Aktivitäten nach Tag">
+                @foreach (var day in Model.Days)
+                {
+                    <li class="mat-itemlist__group">
+                        <h2 class="mat-itemlist__divider">
+                            <time datetime="@day.Date.ToString("yyyy-MM-dd")">@day.Label</time>
+                        </h2>
+                        <ul class="mat-itemlist__items">
+                            @foreach (var entry in day.Entries)
+                            {
+                                await EntryRow(entry);
+                            }
+                        </ul>
+                    </li>
+                }
+            </ul>
+        }
+        else
+        {
+            <ul class="mat-itemlist mat-itemlist--inset" id="history-feed" aria-label="Aktivitäten">
                 @foreach (var entry in Model.Entries)
                 {
-                    var title = MatSplit.Web.Pages.Groups.HistoryModel.FeedTitle(entry);
-                    var money = MatSplit.Web.Pages.Groups.HistoryModel.FeedAmount(entry);
-                    <tr>
-                        <td data-label="Zeitpunkt">
-                            @MatSplit.Web.Pages.Groups.HistoryModel.RelativeTime(entry.CreateDate)
-                        </td>
-                        <td data-label="Person">
-                            @MatSplit.Web.Pages.Groups.HistoryModel.ActorName(entry)
-                        </td>
-                        <td data-label="Aktion">
-                            <span class="mat-tag">@MatSplit.Web.Pages.Groups.HistoryModel.ActionLabel(entry.Action)</span>
-                        </td>
-                        <td data-label="Details">
-                            @MatSplit.Web.Pages.Groups.HistoryModel.FeedSentence(entry)
-                            @if (title is not null)
-                            {
-                                <strong>„@title“</strong>
-                            }
-                        </td>
-                        <td data-label="Betrag" class="mat-num">
-                            @if (money is not null)
-                            {
-                                <ms-money cents="@money.Cents" currency="@money.Currency"></ms-money>
-                            }
-                        </td>
-                    </tr>
+                    await EntryRow(entry);
                 }
-            </tbody>
-        </ms-table>
+            </ul>
+        }
     }
-
-    @if (Model.Result.TotalCount == 0)
+    else if (Model.HasToolsInEffect)
     {
-        <ms-empty-state id="history-empty" title="Noch keine Einträge"
-                        text="Sobald Ausgaben, Zahlungen oder Mitglieder geändert werden, entsteht hier die Aktivität."
+        <ms-empty-state id="history-none" title="Nichts gefunden"
+                        text="Kein Eintrag passt zur Suche oder zu den Filtern."
+                        reset-url="@Model.ResetUrl"></ms-empty-state>
+    }
+    else
+    {
+        <ms-empty-state id="history-empty" first="true" title="Noch keine Einträge"
+                        text="Sobald jemand Ausgaben, Zahlungen oder Mitglieder ändert, steht es hier – mit Person und Uhrzeit."
                         icon="activity"
-                        action-url="@($"/Groups/Expenses?groupId={Model.GroupId}")"
-                        action-label="Zu den Ausgaben"></ms-empty-state>
+                        action-url="@Model.GroupUrl" action-label="Zur Gruppe" action-icon="arrow-right"></ms-empty-state>
     }
 
     <ms-pagination id="history-pager"

@@ -106,6 +106,51 @@ public sealed class UserService(AppDbContext db, HistoryService history, ILogger
     }
 
     /// <summary>
+    /// Active users that are not a member of the group yet, searched by name or e-mail and paged: the list of the picker on
+    /// /Groups/MemberEdit, which grows with every account of the instance (FORM-25: searched on the server).
+    /// </summary>
+    public async Task<PagedResult<User>> SearchUsersOutsideGroupAsync(
+        long groupId,
+        string? search,
+        int page = 1,
+        int pageSize = Paging.DefaultPageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var (safePage, safeSize) = Paging.Normalize(page, pageSize);
+        var query = UsersOutsideGroup(groupId);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x =>
+                EF.Functions.Like(x.DisplayName, "%" + term + "%")
+                || (x.Email != null && EF.Functions.Like(x.Email, "%" + term + "%")));
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+
+        var items = await query
+            .OrderBy(x => x.DisplayName)
+            .ThenBy(x => x.Id)
+            .Skip(Paging.Skip(safePage, safeSize))
+            .Take(safeSize)
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<User>(items, safePage, safeSize, total);
+    }
+
+    /// <summary>True when the user is active and not a member of the group: the server side check of a choice of that picker.</summary>
+    public async Task<bool> IsUserOutsideGroupAsync(long groupId, long userId, CancellationToken cancellationToken = default)
+        => userId > 0 && await UsersOutsideGroup(groupId).AnyAsync(x => x.Id == userId, cancellationToken);
+
+    /// <summary>Active, not merged users without an active membership in the group.</summary>
+    private IQueryable<User> UsersOutsideGroup(long groupId)
+        => db.Users
+            .AsNoTracking()
+            .Where(x => x.UpdateState != UpdateState.Deleted && x.MergedIntoUserId == null)
+            .Where(x => !db.GroupMembers.Any(m => m.GroupId == groupId && m.UserId == x.Id && m.UpdateState != UpdateState.Deleted));
+
+    /// <summary>
     /// Creates a login capable user. Password may be null for accounts that are
     /// only used as expense participants.
     /// </summary>

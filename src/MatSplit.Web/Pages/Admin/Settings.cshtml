@@ -1,42 +1,44 @@
 @page
 @model MatSplit.Web.Pages.Admin.SettingsModel
 
-<div class="mat-stack">
-    <ms-card id="admin-settings-card" title="Einstellungen" icon="settings"
-             subtitle="Diese Werte liegen als JSON im Datenvolume und gelten für alle Benutzer.">
-        <ms-form id="admin-settings-form" columns="2">
-            <ms-field id="asf-appname" for="Input.AppName" full-width="true"
-                      hint="Erscheint im Menü, im Browser-Titel und in der PWA."></ms-field>
-
-            <ms-field id="asf-currency" for="Input.DefaultCurrency" max-length="3"
+<ms-card id="admin-settings-card" foot="Gilt für alle Benutzer dieser Installation; gespeichert als JSON im Datenvolume.">
+    <ms-form id="admin-settings-form">
+        <ms-form-section id="asf-general" title="Allgemein" text="Wie die App heißt und in welcher Währung neue Gruppen starten." columns="2">
+            <ms-field id="asf-appname" for="Input.AppName"
+                      hint="Erscheint im Menü, im Browser-Titel und in der installierten App."></ms-field>
+            <ms-field id="asf-currency" for="Input.DefaultCurrency" max-length="3" mono="true"
                       placeholder="EUR" hint="Dreistelliger Code, z. B. EUR, CHF oder USD."></ms-field>
+        </ms-form-section>
 
+        <ms-form-section id="asf-sessions" title="Sitzungen" text="Wie lange eine Anmeldung gültig bleibt." columns="2">
             <ms-field id="asf-sessiondays" for="Input.SessionLifetimeDays" type="number"
-                      min="1" max="365" step="1"
-                      hint="Gilt für neue Anmeldungen. Erlaubt sind 1 bis 365 Tage."></ms-field>
+                      min="1" max="365" step="1" suffix="Tage"
+                      hint="Gilt für neue Anmeldungen, 1 bis 365 Tage."></ms-field>
+            <ms-alert id="admin-settings-hint" tone="info" class="mat-field--full" title="Erst nach einem Neustart"
+                      text="Die Lebensdauer des Anmelde-Cookies wird beim Start gesetzt: eine geänderte Dauer wirkt vollständig erst, wenn der Container neu gestartet ist."></ms-alert>
+        </ms-form-section>
 
+        <ms-form-section id="asf-receipts" title="Belege" text="Fotos und PDFs von Kassenbons an den Ausgaben." columns="2">
             <ms-field id="asf-receiptsize" for="Input.MaxReceiptSizeMb" type="number"
-                      min="1" max="100" step="1"
+                      min="1" max="100" step="1" suffix="MB"
                       hint="Obergrenze für Belegfotos und PDF-Belege."></ms-field>
-
             <ms-field id="asf-compress" for="Input.CompressReceipts" type="checkbox" full-width="true"
-                      hint="Fotos werden im Browser vor dem Upload verkleinert und neu als JPEG kodiert."></ms-field>
-
+                      hint="Fotos werden im Browser vor dem Hochladen verkleinert und als JPEG gespeichert."></ms-field>
             <ms-field id="asf-targetkb" for="Input.ReceiptTargetKb" type="number"
-                      min="50" max="5000" step="50"
-                      hint="Zielgröße, auf die ein Foto heruntergerechnet wird (z. B. 500 KB)."></ms-field>
+                      min="50" max="5000" step="50" suffix="KB"
+                      depends-on="Input.CompressReceipts" depends-value="true"
+                      hint="Zielgröße eines verkleinerten Fotos, z. B. 500 KB."></ms-field>
+        </ms-form-section>
 
-            <ms-field id="asf-join" for="Input.AllowAnonymousJoin" type="checkbox" full-width="true"
-                      hint="Globaler Schalter: ist er aus, funktioniert kein Einladungslink mehr."></ms-field>
+        <ms-form-section id="asf-invites" title="Einladungen" text="Wer über einen Link einer Gruppe beitreten darf.">
+            <ms-field id="asf-join" for="Input.AllowAnonymousJoin" type="checkbox"
+                      hint="Globaler Schalter: ist er aus, funktioniert kein Einladungslink mehr, auch wenn eine Gruppe ihn anbietet."></ms-field>
+        </ms-form-section>
 
-            <ms-button-row id="asf-buttons">
-                <ms-button id="asf-save" kind="primary" icon="save" label="Speichern"></ms-button>
-                <ms-button id="asf-back" kind="secondary" icon="back" label="Zurück"
-                           type="button" href="/Admin"></ms-button>
-            </ms-button-row>
-        </ms-form>
-    </ms-card>
-
-    <ms-alert id="admin-settings-hint" tone="info" title="Hinweis zur Sitzungsdauer"
-              text="Die Cookie-Lebensdauer wird beim Start der Anwendung gesetzt. Eine geänderte Sitzungsdauer wirkt vollständig erst nach einem Neustart des Containers."></ms-alert>
-</div>
+        <ms-button-row id="asf-buttons" sticky="true">
+            <ms-button id="asf-save" kind="primary" icon="save" label="Speichern"></ms-button>
+            <ms-button id="asf-back" kind="secondary" icon="back" label="Zurück"
+                       type="button" href="/Admin"></ms-button>
+        </ms-button-row>
+    </ms-form>
+</ms-card>

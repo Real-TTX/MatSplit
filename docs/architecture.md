@@ -185,10 +185,13 @@ Sessions des Benutzers (soft delete wie beim Logout, die Middleware meldet das C
 Verlaufseintrag `SignedOut`.
 
 ### Plattform-API
-`Platform/` (`MatApiDefinition.cs`, `PlatformEndpoints.cs` = Kopien aus MatIdentity bis zum Paket
-MatPlatform; `SplitPlatform.cs` = MatSplits Teil). Zugriff: `Infrastructure/ApiAccess.cs`
-(`X-Api-Key` = `MAT_API_KEY`, sonst Bearer-Token von MatIdentity). Abfragen nur ueber Services
-(`InstanceStatusService`, `AppConfigService`, `SessionService`), Einstellungsregeln in `AppConfigRules`.
+Vertrag 2 aus dem Paket MatPlatform 2.4.0 (Kopie unter `MatPlatform/`, nie hier bearbeiten); MatSplits Teil ist
+`Platform/SplitPlatform.cs`: die Beschreibung (`GET /api` mit `consumes` = `identity.oidc` und `contributes` =
+Launcher, Schnellaktionen und Widgets fuer MatOS) und die Werte (Kacheln, Einstellungen, Aktionen, die Zeilen des
+Listen-Widgets `recentExpenses`). Zugriff: `MatApiAccess` (`X-Api-Key` = `MAT_API_KEY`, sonst Bearer-Token von
+MatIdentity; Widget-Zeilen nur fuer Schluessel oder Maschinen-Token). Abfragen nur ueber Services
+(`InstanceStatusService` mit 30 s Cache fuer die Kacheln, `AppConfigService`, `SessionService`), Einstellungsregeln
+in `AppConfigRules`. Die Verbindungen zeigt `<mat-connections />` auf `/Admin/Connections`.
 
 ### Zugriff aus einer Razor Page
 ```csharp
@@ -216,7 +219,7 @@ Im `.cshtml` bzw. `_Layout.cshtml`:
 @inject MatSplit.Web.Services.CurrentUserService CurrentUser
 @inject MatSplit.Web.Services.AppConfigService AppConfig
 
-@if (CurrentUser.IsAdmin) { /* Administration im Menue zeigen */ }
+@if (CurrentUser.IsAdmin) { /* zweites Menue "Administration" mit Umschalter (SHELL-15) */ }
 <html data-theme="@MatSplit.Web.Services.CurrentUserService.ToThemeAttribute(CurrentUser.Theme)">
 ```
 

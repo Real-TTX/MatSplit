@@ -1,8 +1,11 @@
 @inject AppConfigService AppConfig
 @{
-    // The menu of the shell (SHELL-01 .. SHELL-07): the brand, the groups of the user as items with a small plus at the
-    // heading of the list (the list the user can change), the administration for admins, and at the foot the user, the
-    // 3-state theme button and the version.
+    // The items of the menu (SHELL-01 .. SHELL-07, SHELL-19); _Layout writes the frame (aside.mat-nav#mat-nav) around them.
+    // The main action "Ausgabe erfassen" first, the overview, the groups of the user as items with a small plus at the heading
+    // of the list (the list the user can change), and at the foot the user, the 3-state theme button and the version.
+    // An administrator has two menus (SHELL-15): the groups and the administration, one panel each (data-nav-panel). The
+    // switcher stands at the end of the menu (mat-nav__switch--end), because the menu starts with the main action; its popup
+    // (_MenuSwitchPopup, at the end of the page) swaps the panels. The menu with the current page is shown on load.
     var appName = ViewData.ReadString(LayoutKeys.AppName) ?? AppConfig.Current.AppName;
     var path = ViewContext.HttpContext.Request.Path.Value ?? "/";
     path = path.Length > 1 ? path.TrimEnd('/') : "/";
@@ -13,7 +16,7 @@
     // Link guests (Anonymous role) join by invite and may not create groups.
     var canCreateGroup = isAuthenticated && !User.IsInRole(nameof(UserRole.Anonymous));
     var displayName = ViewData.ReadString(LayoutKeys.CurrentUserName) ?? User.Identity?.Name ?? "Gast";
-    var role = isAdmin ? "Administrator" : User.IsInRole(nameof(UserRole.Anonymous)) ? "Gast" : "Mitglied";
+    var role = isAdmin ? "Administrator" : User.IsInRole(nameof(UserRole.Anonymous)) ? "Gast" : "Benutzer";
     var themeSaveUrl = ViewData.ReadString("ThemeSaveUrl")
         ?? (isAuthenticated ? MatSplit.Web.Pages.Account.ProfileModel.ThemeSaveUrl : null);
 
@@ -24,115 +27,180 @@
     string ItemClass(bool active) => active ? "mat-nav__item is-active" : "mat-nav__item";
     string? Current(bool active) => active ? "page" : null;
 
+    // Two menus only for an administrator; a menu the user may not use is not offered (no switcher for anyone else).
+    var hasSwitcher = isAdmin;
+    var adminArea = hasSwitcher && MenuSets.IsAdminArea(path);
+
+    // SHELL-19: the one thing MatSplit is used for. On a page of a group of the user it opens the editor of that group,
+    // anywhere else the page that asks for the group (with one group it goes straight on). It is the current page while a
+    // new expense is entered; the group stays marked, but the page is the expense.
+    var expenseGroupId = activeGroupId is { } active && groups.Any(group => group.Id == active) ? activeGroupId : null;
+    var addExpenseUrl = expenseGroupId is null
+        ? "/Groups/Expenses/New"
+        : $"/Groups/Expenses/Edit?groupId={expenseGroupId}";
+    var addExpenseActive = path.Equals("/Groups/Expenses/New", StringComparison.OrdinalIgnoreCase)
+        || (path.Equals("/Groups/Expenses/Edit", StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrEmpty(ViewContext.HttpContext.Request.Query["id"].ToString()));
+
     var groupsOverviewActive = path.Equals("/Groups", StringComparison.OrdinalIgnoreCase) && activeGroupId is null;
+
+    // The menu of the everyday work: the main action, the overview and the groups.
+    async Task WorkItems()
+    {
+        if (!isAuthenticated)
+        {
+            return;
+        }
+
+        <li>
+            <a class="mat-nav__item mat-nav__item--primary@(addExpenseActive ? " is-active" : string.Empty)" href="@addExpenseUrl"
+               aria-current="@Current(addExpenseActive)">
+                <ms-icon name="plus"></ms-icon><span>Ausgabe erfassen</span>
+            </a>
+        </li>
+        <li>
+            <a class="@ItemClass(groupsOverviewActive)" href="/Groups" aria-current="@Current(groupsOverviewActive)">
+                <ms-icon name="home"></ms-icon><span>&#220;bersicht</span>
+            </a>
+        </li>
+
+        if (canCreateGroup)
+        {
+            var newGroupActive = path.Equals("/Groups/Edit", StringComparison.OrdinalIgnoreCase) && activeGroupId is null;
+            <li class="mat-nav__group mat-nav__group--action" role="presentation">
+                <span class="mat-nav__group-title">Gruppen</span>
+                <a class="mat-nav__group-action@(newGroupActive ? " is-active" : string.Empty)" href="/Groups/Edit"
+                   aria-label="Neue Gruppe anlegen" title="Neue Gruppe anlegen" aria-current="@Current(newGroupActive)">
+                    <ms-icon name="plus"></ms-icon>
+                </a>
+            </li>
+        }
+        else if (groups.Count > 0)
+        {
+            <li class="mat-nav__group" role="presentation">Gruppen</li>
+        }
+
+        foreach (var group in groups)
+        {
+            var isActiveGroup = activeGroupId == group.Id;
+            <li>
+                <a class="@ItemClass(isActiveGroup)" href="/Groups/Details?groupId=@group.Id"
+                   aria-current="@Current(isActiveGroup && !addExpenseActive)">
+                    <ms-icon name="users"></ms-icon><span>@group.Name</span>
+                </a>
+            </li>
+        }
+    }
+
+    // The menu of the administration.
+    async Task AdminItems()
+    {
+        var adminHomeActive = path.Equals("/Admin", StringComparison.OrdinalIgnoreCase);
+        <li>
+            <a class="@ItemClass(adminHomeActive)" href="/Admin" aria-current="@Current(adminHomeActive)">
+                <ms-icon name="admin"></ms-icon><span>&#220;bersicht</span>
+            </a>
+        </li>
+        <li>
+            <a class="@ItemClass(IsPath("/Admin/Users"))" href="/Admin/Users" aria-current="@Current(IsPath("/Admin/Users"))">
+                <ms-icon name="users"></ms-icon><span>Benutzer</span>
+            </a>
+        </li>
+        <li>
+            <a class="@ItemClass(IsPath("/Admin/Groups"))" href="/Admin/Groups" aria-current="@Current(IsPath("/Admin/Groups"))">
+                <ms-icon name="group"></ms-icon><span>Gruppen</span>
+            </a>
+        </li>
+        <li>
+            <a class="@ItemClass(IsPath("/Admin/Settings"))" href="/Admin/Settings" aria-current="@Current(IsPath("/Admin/Settings"))">
+                <ms-icon name="settings"></ms-icon><span>Einstellungen</span>
+            </a>
+        </li>
+        <li>
+            <a class="@ItemClass(IsPath("/Admin/Connections"))" href="/Admin/Connections" aria-current="@Current(IsPath("/Admin/Connections"))">
+                <ms-icon name="plug"></ms-icon><span>Verbindungen</span>
+            </a>
+        </li>
+    }
 }
-<aside class="mat-nav" id="mat-nav">
-    <div class="mat-nav__brand">
-        <a href="/" aria-label="@appName Startseite">
-            <span class="mat-logo" role="img" aria-label="@appName"><svg class="mat-icon" aria-hidden="true" focusable="false"><use href="#ms-i-logo"></use></svg></span>
-            <span>
-                <span class="mat-nav__name">@appName</span>
-                <span class="mat-nav__tagline">Gemeinsame Ausgaben</span>
-            </span>
-        </a>
-        <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-nav__close" data-nav-close aria-label="Men&#252; schlie&#223;en">
-            <ms-icon name="x"></ms-icon>
-        </button>
-    </div>
+<div class="mat-nav__brand">
+    <a href="/" aria-label="@appName Startseite">
+        <span class="mat-logo" role="img" aria-label="@appName"><svg class="mat-icon" aria-hidden="true" focusable="false"><use href="#ms-i-logo"></use></svg></span>
+        <span>
+            <span class="mat-nav__name">@appName</span>
+            <span class="mat-nav__tagline">Gemeinsame Ausgaben</span>
+        </span>
+    </a>
+    <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-nav__close" data-nav-close aria-label="Men&#252; schlie&#223;en">
+        <ms-icon name="x"></ms-icon>
+    </button>
+</div>
 
-    <nav class="mat-nav__scroll" aria-label="Hauptnavigation">
+@if (hasSwitcher)
+{
+    <nav class="mat-nav__scroll" aria-label="@MenuSets.WorkTitle" data-nav-panel="@MenuSets.Work" hidden="@adminArea">
         <ul class="mat-nav__list">
-            @if (isAuthenticated)
-            {
-                <li>
-                    <a class="@ItemClass(groupsOverviewActive)" href="/Groups" aria-current="@Current(groupsOverviewActive)">
-                        <ms-icon name="home"></ms-icon><span>&#220;bersicht</span>
-                    </a>
-                </li>
-
-                @if (canCreateGroup)
-                {
-                    <li class="mat-nav__group mat-nav__group--action" role="presentation">
-                        <span class="mat-nav__group-title">Gruppen</span>
-                        <a class="mat-nav__group-action" href="/Groups/Edit" aria-label="Neue Gruppe anlegen" title="Neue Gruppe anlegen">
-                            <ms-icon name="plus"></ms-icon>
-                        </a>
-                    </li>
-                }
-                else if (groups.Count > 0)
-                {
-                    <li class="mat-nav__group" role="presentation">Gruppen</li>
-                }
-
-                @foreach (var group in groups)
-                {
-                    var isActiveGroup = activeGroupId == group.Id;
-                    <li>
-                        <a class="@ItemClass(isActiveGroup)" href="/Groups/Details?groupId=@group.Id" aria-current="@Current(isActiveGroup)">
-                            <ms-icon name="users"></ms-icon><span>@group.Name</span>
-                        </a>
-                    </li>
-                }
-            }
-
-            @if (isAdmin)
-            {
-                <li class="mat-nav__group" role="presentation">Administration</li>
-                <li>
-                    <a class="@ItemClass(path.Equals("/Admin", StringComparison.OrdinalIgnoreCase))" href="/Admin">
-                        <ms-icon name="admin"></ms-icon><span>&#220;bersicht</span>
-                    </a>
-                </li>
-                <li>
-                    <a class="@ItemClass(IsPath("/Admin/Users"))" href="/Admin/Users">
-                        <ms-icon name="users"></ms-icon><span>Benutzer</span>
-                    </a>
-                </li>
-                <li>
-                    <a class="@ItemClass(IsPath("/Admin/Groups"))" href="/Admin/Groups">
-                        <ms-icon name="group"></ms-icon><span>Gruppen</span>
-                    </a>
-                </li>
-                <li>
-                    <a class="@ItemClass(IsPath("/Admin/Settings"))" href="/Admin/Settings">
-                        <ms-icon name="settings"></ms-icon><span>Einstellungen</span>
-                    </a>
-                </li>
-            }
+            @{ await WorkItems(); }
+        </ul>
+    </nav>
+    <nav class="mat-nav__scroll" aria-label="@MenuSets.AdminTitle" data-nav-panel="@MenuSets.Admin" hidden="@(!adminArea)">
+        <ul class="mat-nav__list">
+            @{ await AdminItems(); }
         </ul>
     </nav>
 
-    <div class="mat-nav__foot">
-        <div class="mat-nav__account">
-            @if (isAuthenticated)
-            {
-                <button type="button" class="mat-user" data-menu-toggle="user-menu" data-menu-place="top" aria-haspopup="menu" aria-expanded="false">
-                    <span class="mat-avatar" aria-hidden="true">@MsAvatar.Initials(displayName)</span>
-                    <span class="mat-user__text">
-                        <span class="mat-user__name">@displayName</span>
-                        <span class="mat-user__role">@role</span>
-                    </span>
-                    <ms-icon name="chevron-up" class="mat-user__chev"></ms-icon>
-                </button>
-            }
-            else
-            {
-                <a class="mat-user" href="/Account/Login">
-                    <span class="mat-avatar" aria-hidden="true"><ms-icon name="user"></ms-icon></span>
-                    <span class="mat-user__text"><span class="mat-user__name">Anmelden</span></span>
-                </a>
-            }
-            <button type="button" class="mat-theme" data-theme-toggle data-theme-state="system"
-                    data-theme-save-url="@themeSaveUrl"
-                    aria-label="Design: System. Klicken f&#252;r Hell." title="Design: System. Klicken f&#252;r Hell.">
-                <svg class="mat-icon" data-theme-icon="system" aria-hidden="true" focusable="false"><use href="#mat-i-monitor"></use></svg>
-                <svg class="mat-icon" data-theme-icon="light" aria-hidden="true" focusable="false"><use href="#mat-i-sun"></use></svg>
-                <svg class="mat-icon" data-theme-icon="dark" aria-hidden="true" focusable="false"><use href="#mat-i-moon"></use></svg>
-            </button>
-        </div>
-        <div class="mat-nav__version">@appName @MsUi.Version</div>
+    @* After the panels, directly above the foot; its popup opens upwards. *@
+    <div class="mat-nav__switch mat-nav__switch--end">
+        <button type="button" class="mat-switcher" data-menu-toggle="@MenuSets.PopupId" data-menu-place="top" aria-haspopup="menu" aria-expanded="false">
+            <span class="mat-switcher__icon"><ms-icon name="@(adminArea ? MenuSets.AdminIcon : MenuSets.WorkIcon)"></ms-icon></span>
+            <span class="mat-switcher__text">
+                <small data-nav-label="@MenuSets.Label">@MenuSets.Label</small>
+                <span class="mat-switcher__name">@(adminArea ? MenuSets.AdminTitle : MenuSets.WorkTitle)</span>
+            </span>
+            <ms-icon name="chevron-up" class="mat-switcher__chev"></ms-icon>
+            <span class="mat-switcher__dot" hidden></span>
+        </button>
     </div>
-</aside>
+}
+else
+{
+    <nav class="mat-nav__scroll" aria-label="Hauptnavigation">
+        <ul class="mat-nav__list">
+            @{ await WorkItems(); }
+        </ul>
+    </nav>
+}
+
+<div class="mat-nav__foot">
+    <div class="mat-nav__account">
+        @if (isAuthenticated)
+        {
+            <button type="button" class="mat-user" data-menu-toggle="user-menu" data-menu-place="top" aria-haspopup="menu" aria-expanded="false">
+                <span class="mat-avatar" aria-hidden="true">@MsAvatar.Initials(displayName)</span>
+                <span class="mat-user__text">
+                    <span class="mat-user__name">@displayName</span>
+                    <span class="mat-user__role">@role</span>
+                </span>
+                <ms-icon name="chevron-up" class="mat-user__chev"></ms-icon>
+            </button>
+        }
+        else
+        {
+            <a class="mat-user" href="/Account/Login">
+                <span class="mat-avatar" aria-hidden="true"><ms-icon name="user"></ms-icon></span>
+                <span class="mat-user__text"><span class="mat-user__name">Anmelden</span></span>
+            </a>
+        }
+        <button type="button" class="mat-theme" data-theme-toggle data-theme-state="system"
+                data-theme-save-url="@themeSaveUrl"
+                aria-label="Design: System. Klicken f&#252;r Hell." title="Design: System. Klicken f&#252;r Hell.">
+            <svg class="mat-icon" data-theme-icon="system" aria-hidden="true" focusable="false"><use href="#mat-i-monitor"></use></svg>
+            <svg class="mat-icon" data-theme-icon="light" aria-hidden="true" focusable="false"><use href="#mat-i-sun"></use></svg>
+            <svg class="mat-icon" data-theme-icon="dark" aria-hidden="true" focusable="false"><use href="#mat-i-moon"></use></svg>
+        </button>
+    </div>
+    <div class="mat-nav__version">@appName @MsUi.Version</div>
+</div>
 @if (!string.IsNullOrEmpty(themeSaveUrl))
 {
     @* matui.js posts the theme with this token; a page without a form would otherwise have none and the handler would answer 400. *@

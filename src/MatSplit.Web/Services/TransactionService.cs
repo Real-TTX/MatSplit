@@ -27,7 +27,7 @@ public sealed class TransactionService(AppDbContext db)
     /// Optional kind filter: <c>null</c> returns expenses and payments,
     /// otherwise only the matching kind.
     /// </param>
-    /// <param name="page">1-based page number.</param>
+    /// <param name="page">1-based page number; a page past the last one is the last page.</param>
     /// <param name="pageSize">Rows per page.</param>
     public async Task<PagedResult<TransactionRow>> ListTransactionsAsync(
         long groupId,
@@ -129,12 +129,37 @@ public sealed class TransactionService(AppDbContext db)
 
         var total = ordered.Count;
 
+        // A page past the last one (an old link, ?page=99) shows the last page: the result carries the page it shows,
+        // so the rows, the pagination and the empty states of the hub agree.
+        var lastPage = Math.Max(1, (total + safeSize - 1) / safeSize);
+        safePage = Math.Min(safePage, lastPage);
+
         var items = ordered
             .Skip(Paging.Skip(safePage, safeSize))
             .Take(safeSize)
             .ToList();
 
         return new PagedResult<TransactionRow>(items, safePage, safeSize, total);
+    }
+
+    /// <summary>
+    /// Counts the (non deleted) expenses and payments of a group: the numbers on the type filter and on the key figures of
+    /// the group pages.
+    /// </summary>
+    /// <param name="groupId">Group to count the transactions of.</param>
+    public async Task<(int Expenses, int Payments)> CountTransactionsAsync(
+        long groupId,
+        CancellationToken cancellationToken = default)
+    {
+        var expenses = await db.Expenses
+            .AsNoTracking()
+            .CountAsync(x => x.GroupId == groupId && x.UpdateState != UpdateState.Deleted, cancellationToken);
+
+        var payments = await db.Payments
+            .AsNoTracking()
+            .CountAsync(x => x.GroupId == groupId && x.UpdateState != UpdateState.Deleted, cancellationToken);
+
+        return (expenses, payments);
     }
 
     /// <summary>Internal carrier keeping the sort keys next to the projected row.</summary>

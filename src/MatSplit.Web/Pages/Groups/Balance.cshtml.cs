@@ -19,7 +19,8 @@ public class BalanceModel(
     GroupService groups,
     BalanceService balances,
     PaymentService payments,
-    HistoryService history) : PageModel
+    HistoryService history,
+    TransactionService transactions) : PageModel
 {
     [BindProperty(SupportsGet = true, Name = "groupId")]
     public long GroupId { get; set; }
@@ -40,6 +41,24 @@ public class BalanceModel(
 
     /// <summary>Sum of all open settlement transfers.</summary>
     public long OpenSettlementCents => Result.Settlements.Sum(x => x.AmountCents);
+
+    /// <summary>Saldo row of the signed in user, null for an administrator outside the group.</summary>
+    public MemberBalance? MyBalance => Result.Balances.FirstOrDefault(x => x.UserId == CurrentUserId);
+
+    /// <summary>The own saldo (0 for an administrator outside the group).</summary>
+    public long MyBalanceCents => MyBalance?.BalanceCents ?? 0;
+
+    /// <summary>Number of expenses of the group.</summary>
+    public int ExpenseCount { get; private set; }
+
+    /// <summary>Number of payments of the group.</summary>
+    public int PaymentCount { get; private set; }
+
+    /// <summary>Everybody in the balance with what they paid and their share, who gets the most back first.</summary>
+    public IReadOnlyList<MemberBalanceView> MemberRows { get; private set; } = [];
+
+    /// <summary>The suggested transfers as the signed in user sees them (PayPal link or why there is none).</summary>
+    public IReadOnlyList<SettlementView> SettlementRows { get; private set; } = [];
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
@@ -185,6 +204,10 @@ public class BalanceModel(
         {
             PayPalAddresses[member.UserId] = member.User?.PayPalAddress;
         }
+
+        (ExpenseCount, PaymentCount) = await transactions.CountTransactionsAsync(GroupId, cancellationToken);
+        MemberRows = GroupText.FromBalances(Result, members, CurrentUserId);
+        SettlementRows = GroupText.Settlements(Result, CurrentUserId, PayPalHint);
 
         var menu = await GroupMenu.BuildAsync(
             groups,

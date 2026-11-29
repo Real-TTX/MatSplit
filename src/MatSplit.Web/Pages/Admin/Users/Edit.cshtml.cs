@@ -32,6 +32,12 @@ public sealed class EditModel(
 
     public bool IsDeletedAccount { get; private set; }
 
+    /// <summary>The account has a password today: a new one replaces it; without one the account cannot sign in itself.</summary>
+    public bool HasPassword { get; private set; }
+
+    /// <summary>Another live account: it can be deleted here and merged into another one (the header action).</summary>
+    public bool CanRemove => !IsNew && !IsSelf && !IsDeletedAccount;
+
     public int GroupCount { get; private set; }
 
     public int ExpenseCount { get; private set; }
@@ -49,6 +55,14 @@ public sealed class EditModel(
     public string? MergedIntoName { get; private set; }
 
     public IReadOnlyList<SelectListItem> RoleOptions { get; private set; } = [];
+
+    /// <summary>The roles as cards to choose from, each with what it may do (posted as Input.Role).</summary>
+    public IReadOnlyList<MsChoice> RoleChoices { get; } =
+    [
+        new(nameof(UserRole.Admin), IndexModel.RoleText(UserRole.Admin), "Verwaltet Benutzer, alle Gruppen und die Einstellungen.", "shield"),
+        new(nameof(UserRole.User), IndexModel.RoleText(UserRole.User), "Meldet sich an, legt Gruppen an und erfasst Ausgaben.", "user"),
+        new(nameof(UserRole.Anonymous), IndexModel.RoleText(UserRole.Anonymous), "Ohne eigene Anmeldung, z. B. über einen Einladungslink.", "link")
+    ];
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
@@ -217,7 +231,7 @@ public sealed class EditModel(
                 HistoryService.EntityTypes.User,
                 userId,
                 HistoryService.Actions.Updated,
-                $"Rolle von „{Input.DisplayName}“ wurde auf „{RoleText(role)}“ gesetzt.",
+                $"Rolle von „{Input.DisplayName}“ wurde auf „{IndexModel.RoleText(role)}“ gesetzt.",
                 cancellationToken: cancellationToken);
         }
 
@@ -230,20 +244,13 @@ public sealed class EditModel(
         return RedirectToPage("./Index");
     }
 
-    private static string RoleText(UserRole role) => role switch
-    {
-        UserRole.Admin => "Administrator",
-        UserRole.User => "Benutzer",
-        _ => "Anonym"
-    };
-
     private async Task PreparePageAsync(CancellationToken cancellationToken)
     {
         RoleOptions =
         [
-            new SelectListItem("Administrator", nameof(UserRole.Admin)),
-            new SelectListItem("Benutzer", nameof(UserRole.User)),
-            new SelectListItem("Anonym", nameof(UserRole.Anonymous))
+            new SelectListItem(IndexModel.RoleText(UserRole.Admin), nameof(UserRole.Admin)),
+            new SelectListItem(IndexModel.RoleText(UserRole.User), nameof(UserRole.User)),
+            new SelectListItem(IndexModel.RoleText(UserRole.Anonymous), nameof(UserRole.Anonymous))
         ];
 
         IsSelf = Input.Id > 0 && Input.Id == currentUser.UserId;
@@ -258,6 +265,12 @@ public sealed class EditModel(
 
         var title = IsNew ? "Neuer Benutzer" : Input.DisplayName;
         this.SetTitle(title, IsNew ? "Konto anlegen" : "Konto bearbeiten", "user");
+
+        if (CanRemove)
+        {
+            this.SetHeaderActions(new HeaderAction($"/Admin/Users/Merge?sourceId={Input.Id}", "merge", "Zusammenführen"));
+        }
+
         this.SetBreadcrumb(
             new BreadcrumbItem("Administration", "/Admin"),
             new BreadcrumbItem("Benutzer", "/Admin/Users"),
@@ -275,6 +288,7 @@ public sealed class EditModel(
                 x.CreateDate,
                 x.UpdateDate,
                 x.MergedIntoUserId,
+                HasPassword = x.PasswordHash != null,
                 IsDeleted = x.UpdateState == UpdateState.Deleted
             })
             .FirstOrDefaultAsync(cancellationToken);
@@ -288,6 +302,7 @@ public sealed class EditModel(
         CreateDate = info.CreateDate;
         UpdateDate = info.UpdateDate;
         IsDeletedAccount = info.IsDeleted;
+        HasPassword = info.HasPassword;
 
         if (info.MergedIntoUserId is { } mergedInto)
         {
@@ -337,7 +352,7 @@ public sealed class EditModel(
         [Display(Name = "PayPal-Adresse")]
         public string? PayPalAddress { get; set; }
 
-        [Display(Name = "Anonymer Zugang (Einladungslink, kein Passwort)")]
+        [Display(Name = "Gast (Einladungslink, kein Passwort)")]
         public bool IsAnonymous { get; set; }
 
         [Display(Name = "Passwort setzen")]

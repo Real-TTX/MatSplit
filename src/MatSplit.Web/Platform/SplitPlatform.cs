@@ -3,24 +3,46 @@ using MatPlatform;
 using MatSplit.Web.Infrastructure;
 using MatSplit.Web.Services;
 using MatSplit.Web.Services.Models;
+using MatSplit.Web.Ui;
 
 namespace MatSplit.Web.Platform;
 
 /// <summary>
-/// MatSplit as an app of the platform contract (MatDesign docs/PLATFORM.md), on the shared package MatPlatform (the folder <c>MatPlatform/</c>, a copy):
-/// how Mattiverse shows it (<see cref="Describe"/>: tiles, settings, buttons), what its values are and what the buttons do. The settings are a few of
-/// /Admin/Settings, checked by the same <see cref="AppConfigRules"/>. Texts are German, or English when the caller asks for it with <c>Accept-Language</c>.
+/// MatSplit as an app of the platform contract 2 (MatDesign docs/PLATFORM.md), on the shared package MatPlatform (the folder <c>MatPlatform/</c>, a copy):
+/// how MatOS shows it (<see cref="Describe"/>: tiles, settings, buttons, and on its home screen the launcher, its quick actions and the widgets for
+/// administrators), what its values are and what the buttons do. The settings are a few of /Admin/Settings, checked by the same <see cref="AppConfigRules"/>.
+/// Texts are German, or English when the caller asks for it with <c>Accept-Language</c> (MatOS does).
 /// </summary>
 public sealed class SplitPlatform(
     AppConfigService appConfig,
     InstanceStatusService status,
     SessionService sessions,
-    HistoryService history) : IMatPlatformState, IMatPlatformConfiguration, IMatPlatformActions, IMatPlatformHealth
+    HistoryService history) : IMatPlatformState, IMatPlatformConfiguration, IMatPlatformActions, IMatPlatformHealth, IMatPlatformWidgets
 {
     /// <summary>The id of MatSplit in the platform (and the default client id in MatIdentity).</summary>
     public const string AppId = "matsplit";
 
     public const string Accent = "#bf5610";
+
+    /// <summary>The id of the list widget with the newest expenses (<c>GET /api/widgets/recentExpenses</c>).</summary>
+    public const string RecentExpensesWidget = "recentExpenses";
+
+    /// <summary>The most rows a list widget has (MatPlatform cuts the answer there as well).</summary>
+    private const int WidgetRows = 8;
+
+    /// <summary>The English text of each rule of <see cref="AppConfigRules"/> and of the messages of saving, for a caller that asks in English.</summary>
+    private static readonly IReadOnlyDictionary<string, string> English = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [AppConfigRules.AppNameRequired] = "Please enter a name.",
+        [AppConfigRules.AppNameTooLong] = "At most 60 characters.",
+        [AppConfigRules.CurrencyRequired] = "Please enter a currency.",
+        [AppConfigRules.CurrencyInvalid] = "Please enter a three-letter currency code, e.g. EUR.",
+        [AppConfigRules.SessionLifetimeRange] = "Please enter a value between 1 and 365 days.",
+        [AppConfigRules.ReceiptSizeRange] = "Please enter a value between 1 and 100 MB.",
+        [AppConfigRules.ReceiptTargetRange] = "Please enter a value between 50 and 5000 KB.",
+        ["Die Konfiguration konnte nicht gespeichert werden."] = "The settings could not be saved.",
+        ["Keine Schreibrechte für die Konfigurationsdatei."] = "The settings file cannot be written.",
+    };
 
     /// <summary>The fields of the platform form and the property of <see cref="AppConfig"/> each one is.</summary>
     private static readonly IReadOnlyDictionary<string, string> Fields = new Dictionary<string, string>
@@ -45,9 +67,43 @@ public sealed class SplitPlatform(
             "/img/favicon.svg",
             Accent);
 
+        // What MatSplit uses from other apps: only the sign-in through MatIdentity, set by its variables (MATIDENTITY_*). MatSplit sends no mail, so no mail.smtp.
+        o.Consumes(MatCapabilities.IdentityOidc, optional: true);
+
+        // On the home screen of MatOS: one launcher named like the app, the views of its menu as quick actions (no /Admin address: a quick action has no
+        // audience), and the widgets for administrators made of the tiles. Every value is one of the whole installation, so no badge and no widget for everyone.
+        o.Launcher("split", "MatSplit", "/img/favicon.svg", "/Groups", accent: Accent);
+        o.QuickAction("split", T("Neue Ausgabe", "New expense"), "plus", url: "/Groups/Expenses/New");
+        o.QuickAction("split", T("Neue Gruppe", "New group"), "users", url: "/Groups/Edit");
+        o.QuickAction("split", T("Meine Gruppen", "My groups"), "folder", url: "/Groups");
+        o.QuickAction("split", T("Mein Konto", "My account"), "user", url: "/Account/Profile");
+        o.Widget(new MatWidget("overview", T("Geteilte Ausgaben", "Shared expenses"), MatWidgetKinds.Tiles, "medium")
+        {
+            Items = ["groups", "people", "expenses30d", "openSettlements"],
+            Icon = "dollar",
+            Url = "/Admin",
+            Audience = MatAudience.Admin,
+            Roles = ["admin"],
+        });
+        o.Widget(new MatWidget("lastActivity", T("Letzte Buchung", "Last entry"), MatWidgetKinds.Stat)
+        {
+            Items = ["lastActivity"],
+            Icon = "clock",
+            Url = "/Admin",
+            Audience = MatAudience.Admin,
+            Roles = ["admin"],
+        });
+        o.Widget(new MatWidget(RecentExpensesWidget, T("Letzte Ausgaben", "Recent expenses"), MatWidgetKinds.List, "medium")
+        {
+            Icon = "list",
+            Url = "/Admin/Groups",
+            Audience = MatAudience.Admin,
+            Roles = ["admin"],
+        });
+
         o.Page("overview", T("Übersicht", "Overview"), "dashboard",
             MatSection.Tiles("groups", "people", "guests", "expenses30d", "openSettlements", "receipts", "lastActivity"),
-            MatSection.Actions("openAdmin", "openSettings", "cleanupSessions"));
+            MatSection.Actions("openAdmin", "openSettings", "openConnections", "cleanupSessions"));
         o.Page("settings", T("Einstellungen", "Settings"), "settings",
             MatSection.Form(T("Allgemein", "General"), "appName", "defaultCurrency", "allowAnonymousJoin"),
             MatSection.Form(T("Grenzen", "Limits"), "sessionLifetimeDays", "maxReceiptSizeMb"));
@@ -96,6 +152,7 @@ public sealed class SplitPlatform(
 
         o.LinkAction("openAdmin", T("Administration öffnen", "Open admin"), "external", "/Admin");
         o.LinkAction("openSettings", T("Alle Einstellungen", "All settings"), "settings", "/Admin/Settings");
+        o.LinkAction("openConnections", T("Verbindungen", "Connections"), "plug", "/Admin/Connections");
         o.PostAction("cleanupSessions", T("Abgelaufene Sitzungen löschen", "Remove expired sessions"), "broom");
 
         o.Role("admin", "Administrator");
@@ -174,16 +231,16 @@ public sealed class SplitPlatform(
                     config.MaxReceiptSizeMb = megabytes;
                     break;
                 case "appName" or "defaultCurrency":
-                    errors[key] = "Bitte einen Text angeben.";
+                    errors[key] = call.T("Bitte einen Text angeben.", "Please enter a text.");
                     break;
                 case "allowAnonymousJoin":
-                    errors[key] = "Bitte true oder false angeben.";
+                    errors[key] = call.T("Bitte true oder false angeben.", "Please send true or false.");
                     break;
                 case "sessionLifetimeDays" or "maxReceiptSizeMb":
-                    errors[key] = "Bitte eine ganze Zahl angeben.";
+                    errors[key] = call.T("Bitte eine ganze Zahl angeben.", "Please enter a whole number.");
                     break;
                 default:
-                    errors[key] = "Diese Einstellung gibt es nicht.";
+                    errors[key] = call.T("Diese Einstellung gibt es nicht.", "There is no such setting.");
                     break;
             }
         }
@@ -192,7 +249,7 @@ public sealed class SplitPlatform(
         foreach (var (property, error) in AppConfigRules.Validate(config))
         {
             var key = Fields.FirstOrDefault(f => f.Value == property).Key ?? property;
-            errors.TryAdd(key, error);
+            errors.TryAdd(key, InLanguage(error, call));
         }
 
         if (errors.Count > 0)
@@ -203,7 +260,7 @@ public sealed class SplitPlatform(
         var result = await appConfig.SaveAsync(config, ct);
         if (result.IsFailure)
         {
-            return new Dictionary<string, string> { [string.Empty] = result.Error! };
+            return new Dictionary<string, string> { [string.Empty] = InLanguage(result.Error!, call) };
         }
 
         await history.LogAsync(
@@ -225,11 +282,46 @@ public sealed class SplitPlatform(
         {
             case "cleanupSessions":
                 var removed = await sessions.CleanupExpiredAsync(ct);
-                return new MatActionResult(true, removed == 1 ? "1 abgelaufene Sitzung gelöscht." : $"{removed} abgelaufene Sitzungen gelöscht.");
+                return new MatActionResult(true, removed == 1
+                    ? call.T("1 abgelaufene Sitzung gelöscht.", "1 expired session removed.")
+                    : call.T($"{removed} abgelaufene Sitzungen gelöscht.", $"{removed} expired sessions removed."));
             default:
                 return null;
         }
     }
+
+    /// <summary>
+    /// The rows of the list widget "Letzte Ausgaben": the newest expenses of the whole installation, each linked to its group (never to an invite or
+    /// read-only link). Only for the key or a machine token (MatOS asks with the key for its administrators); a person's token gets no rows, since the
+    /// expenses of other people's groups are none of their business.
+    /// </summary>
+    public async Task<IReadOnlyList<MatWidgetItem>?> GetWidgetAsync(string id, MatPlatformCall call, CancellationToken ct)
+    {
+        if (id != RecentExpensesWidget)
+        {
+            return null;
+        }
+
+        if (!MatApiAccess.IsMachine(call.Http))
+        {
+            return [];
+        }
+
+        var expenses = await status.ListRecentExpensesAsync(WidgetRows, ct);
+        return expenses
+            .Select(e => new MatWidgetItem($"{e.Description} · {MsHtml.FormatMoney(e.AmountCents, e.Currency)}")
+            {
+                Subtitle = e.GroupName,
+                Icon = "dollar",
+                Url = $"/Groups/Details?groupId={e.GroupId}",
+                Time = new DateTimeOffset(DateTime.SpecifyKind(e.CreateDateUtc, DateTimeKind.Utc)),
+            })
+            .ToList();
+    }
+
+    /// <summary>A German message of MatSplit in the language of the call (the English text when there is one).</summary>
+    private static string InLanguage(string german, MatPlatformCall call)
+        => call.Language == "en" && English.TryGetValue(german, out var english) ? english : german;
 
     private static AppConfig Copy(AppConfig config) => new()
     {

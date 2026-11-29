@@ -1,124 +1,152 @@
 @page
 @model MatSplit.Web.Pages.Groups.ShareModel
+@{
+    var inviteOn = Model.Group.InviteEnabled;
 
-
-<ms-card id="share-card">
-    <div class="ms-share">
-        <div class="ms-hero-icon">
-            <ms-icon name="link"></ms-icon>
+    // A link to pass on, in full: mono text that wraps (a field of one line cuts it off on a phone), the copy button beside
+    // it, under it on a phone. data-copy (MatUi) copies the text of the element and says "Kopiert".
+    async Task CopyLink(string id, string label, string? url)
+    {
+        <div class="mat-field" id="@(id)-field">
+            <span class="mat-label" id="@(id)-label">@label</span>
+            <div class="ms-share__link" role="group" aria-labelledby="@(id)-label">
+                <code class="ms-share__url" id="@id">@url</code>
+                <ms-button id="@(id)-copy" kind="secondary" type="button" icon="copy" label="Kopieren"
+                           data-copy="@("#" + id)"></ms-button>
+            </div>
         </div>
+    }
+}
 
-        @* Link guests joined via an invite themselves and may not pass the link
-           on. They see an explanation instead of the link and share actions. *@
-        @if (Model.CanInvite)
-        {
-            <p class="ms-share__lead">
-                Teile den Link mit deiner Gruppe – jeder kann anonym beitreten und mitarbeiten.
-            </p>
-
+@* Link guests joined via an invite themselves and may not pass the link on (OnGet sends them back to the group);
+   this is only the fallback should the page ever be shown to one. *@
+@if (!Model.CanInvite)
+{
+    <ms-alert id="share-guest" tone="info" title="Neue Leute einladen kann nur ein registriertes Mitglied."
+              text="Als Gast bist du selbst über einen Einladungslink beigetreten. Weitere Personen einladen darf nur ein registriertes Mitglied der Gruppe."></ms-alert>
+}
+else
+{
+    <ms-card id="share-card" title="Einladungslink" icon="link"
+             subtitle="Wer den Link öffnet, tritt der Gruppe ohne eigenes Konto bei und rechnet mit.">
+        <div class="mat-stack">
             @if (!Model.AllowAnonymousJoin)
             {
-                <ms-alert id="share-off" tone="warning"
-                          text="Der anonyme Beitritt ist installationsweit deaktiviert. Der Link funktioniert erst wieder, wenn ein Administrator ihn in den Einstellungen erlaubt."></ms-alert>
+                <ms-alert id="share-off" tone="warning" title="Der Beitritt per Link ist ausgeschaltet."
+                          text="Er ist für die ganze Installation deaktiviert. Der Link funktioniert erst wieder, wenn ein Administrator ihn in den Einstellungen erlaubt."></ms-alert>
             }
-            else if (!Model.Group.InviteEnabled)
+            else if (!inviteOn)
             {
-                <ms-alert id="share-disabled" tone="warning"
-                          text="@(Model.CanManage ? "Die Einladung ist für diese Gruppe deaktiviert. Aktiviere den Link unten, damit neue Leute beitreten können." : "Die Einladung ist für diese Gruppe deaktiviert. Ein Gruppen-Administrator kann den Link wieder aktivieren.")"></ms-alert>
+                <ms-alert id="share-disabled" tone="warning" title="Die Einladung ist für diese Gruppe ausgeschaltet."
+                          text="@(Model.CanManage ? "Schalte den Link unter „Link verwalten“ ein, damit neue Leute beitreten können." : "Ein Gruppen-Administrator kann den Link wieder einschalten.")"></ms-alert>
             }
-
-            <ms-field id="share-url" type="static" label="Dein Einladungslink"
-                      value="@Model.InviteUrl"></ms-field>
 
             @if (Model.CanShare)
             {
-                <ms-button id="share-copy" kind="primary" full-width="true" type="button"
-                           label="Link kopieren" data-copy="#share-url"></ms-button>
+                await CopyLink("share-url", "Dein Einladungslink", Model.InviteUrl);
 
-                <div class="ms-social">
-                    <a class="mat-btn mat-btn--secondary" href="@Model.WhatsAppUrl"
-                       target="_blank" rel="noopener">
-                        <ms-icon name="whatsapp"></ms-icon>
-                        <span>WhatsApp</span>
-                    </a>
-                    <a class="mat-btn mat-btn--secondary" href="@Model.TelegramUrl"
-                       target="_blank" rel="noopener">
-                        <ms-icon name="telegram"></ms-icon>
-                        <span>Telegram</span>
-                    </a>
-                    <button type="button" class="mat-btn mat-btn--secondary"
-                            data-ms-share="true" data-ms-share-url="@Model.InviteUrl"
-                            data-ms-share-title="MatSplit-Einladung" data-ms-share-text="@Model.ShareText">
-                        <ms-icon name="dots"></ms-icon>
-                        <span>Mehr</span>
-                    </button>
+                <div class="ms-share__actions" role="group" aria-label="Link teilen">
+                    <ms-button id="share-native" kind="primary" type="button" icon="share" label="Link teilen"
+                               data-ms-share="true" data-ms-share-url="@Model.InviteUrl"
+                               data-ms-share-title="MatSplit-Einladung" data-ms-share-text="@Model.ShareText"></ms-button>
+                    <ms-button id="share-whatsapp" kind="secondary" icon="whatsapp" label="WhatsApp"
+                               href="@Model.WhatsAppUrl" target="_blank" rel="noopener"></ms-button>
+                    <ms-button id="share-telegram" kind="secondary" icon="telegram" label="Telegram"
+                               href="@Model.TelegramUrl" target="_blank" rel="noopener"></ms-button>
                 </div>
             }
-        }
-        else
-        {
-            <p class="ms-share__lead">
-                Neue Leute einladen kann nur ein registriertes Gruppenmitglied.
-            </p>
-            <ms-alert id="share-guest" tone="info"
-                      text="Als Gast bist du selbst über einen Einladungslink beigetreten. Weitere Personen einladen darf nur ein registriertes Mitglied der Gruppe."></ms-alert>
-        }
+        </div>
+    </ms-card>
 
-        @* Invite management lives here (moved off the member list): only group
-           administrators may switch the link off/on or regenerate it. *@
-        @if (Model.CanManage)
-        {
-            <ms-form id="inv-toggle-form" action="@Model.SelfUrl" handler="ToggleInvite"
-                     validation-summary="none" no-validate="true">
-                <ms-field id="inv-toggle-group" name="groupId" type="hidden" value="@Model.GroupId"></ms-field>
-                <ms-button id="inv-toggle" kind="secondary" full-width="true"
-                           icon="@(Model.Group.InviteEnabled ? "close" : "check")"
-                           label="@(Model.Group.InviteEnabled ? "Einladung deaktivieren" : "Einladung aktivieren")"
-                           name="enabled" value="@(Model.Group.InviteEnabled ? "false" : "true")"></ms-button>
-            </ms-form>
+    @* Invite management lives here: only group administrators may switch the links off and on or regenerate them.
+       Each action is its own small form (PRG back to this page); the state is a pill in words, never only a colour. *@
+    @if (Model.CanManage)
+    {
+        <div class="mat-grid mat-grid--2">
+            <ms-card id="share-manage-card" title="Link verwalten" icon="settings"
+                     subtitle="Ein- und ausschalten oder erneuern – nur Gruppen-Admins sehen das.">
+                <div class="mat-setting">
+                    <div class="mat-setting__text ms-share__text" id="inv-toggle-text">
+                        <span class="ms-share__state">
+                            <strong>Einladung per Link</strong>
+                            <ms-pill id="inv-state" tone="@(inviteOn ? "ok" : "plain")" text="@(inviteOn ? "Aktiv" : "Aus")"></ms-pill>
+                        </span>
+                        <small>@(inviteOn ? "Jeder mit dem Link kann beitreten." : "Niemand kann über den Link beitreten.")</small>
+                    </div>
+                    <ms-form id="inv-toggle-form" action="@Model.SelfUrl" handler="ToggleInvite" class="mat-flex-shrink-0"
+                             validation-summary="none" no-validate="true">
+                        <ms-field id="inv-toggle-group" name="groupId" type="hidden" value="@Model.GroupId"></ms-field>
+                        <ms-button id="inv-toggle" kind="secondary" size="sm"
+                                   icon="@(inviteOn ? "x" : "check")"
+                                   label="@(inviteOn ? "Ausschalten" : "Einschalten")"
+                                   name="enabled" value="@(inviteOn ? "false" : "true")"
+                                   aria-describedby="inv-toggle-text"></ms-button>
+                    </ms-form>
+                </div>
 
-            <ms-form id="inv-new-form" action="@Model.SelfUrl" handler="RegenerateInvite"
-                     validation-summary="none" no-validate="true">
-                <ms-field id="inv-new-group" name="groupId" type="hidden" value="@Model.GroupId"></ms-field>
-                <ms-button id="inv-new" kind="danger" full-width="true" icon="link" label="Neuen Link erzeugen"
-                           confirm="Neuen Einladungslink erzeugen? Der bisherige Link wird sofort ungültig."></ms-button>
-            </ms-form>
+                <div class="mat-setting">
+                    <div class="mat-setting__text ms-share__text" id="inv-new-text">
+                        <strong>Neuen Link erzeugen</strong>
+                        <small>Der bisherige Link wird sofort ungültig – etwa wenn er in falsche Hände geraten ist.</small>
+                    </div>
+                    <ms-form id="inv-new-form" action="@Model.SelfUrl" handler="RegenerateInvite" class="mat-flex-shrink-0"
+                             validation-summary="none" no-validate="true">
+                        <ms-field id="inv-new-group" name="groupId" type="hidden" value="@Model.GroupId"></ms-field>
+                        <ms-button id="inv-new" kind="danger" size="sm" icon="refresh" label="Neu erzeugen"
+                                   aria-describedby="inv-new-text"
+                                   confirm="Neuen Einladungslink erzeugen? Der bisherige Link wird sofort ungültig."></ms-button>
+                    </ms-form>
+                </div>
+            </ms-card>
 
-            @* Read-only link: a public, view-only page of the group. Separate token,
-               off by default, managed only by group administrators. *@
-            <hr class="ms-share__sep" />
+            @* Read-only link: a public, view-only page of the group. Separate token, off by default. *@
+            <ms-card id="share-ro-card" title="Nur-Lese-Link" icon="eye"
+                     subtitle="Eine öffentliche Ansicht zum Zeigen – ohne Beitritt und ohne Bearbeiten.">
+                <div class="mat-stack">
+                    @if (Model.ReadOnlyEnabled)
+                    {
+                        await CopyLink("ro-url", "Nur-Lese-Link", Model.ReadOnlyUrl);
+                    }
 
-            <p class="ms-share__lead">
-                Nur-Lese-Link: eine öffentliche, schreibgeschützte Ansicht der Gruppe –
-                zum Zeigen, ohne Beitritt und ohne Bearbeiten.
-            </p>
+                    <div>
+                        <div class="mat-setting">
+                            <div class="mat-setting__text ms-share__text" id="ro-toggle-text">
+                                <span class="ms-share__state">
+                                    <strong>Nur-Lese-Ansicht</strong>
+                                    <ms-pill id="ro-state" tone="@(Model.ReadOnlyEnabled ? "ok" : "plain")" text="@(Model.ReadOnlyEnabled ? "Aktiv" : "Aus")"></ms-pill>
+                                </span>
+                                <small>@(Model.ReadOnlyEnabled ? "Jeder mit dem Link sieht Ausgaben und Salden." : "Der Link zeigt nichts an.")</small>
+                            </div>
+                            <ms-form id="ro-toggle-form" action="@Model.SelfUrl" handler="ToggleReadOnly" class="mat-flex-shrink-0"
+                                     validation-summary="none" no-validate="true">
+                                <ms-field id="ro-toggle-group" name="groupId" type="hidden" value="@Model.GroupId"></ms-field>
+                                <ms-button id="ro-toggle" kind="secondary" size="sm"
+                                           icon="@(Model.ReadOnlyEnabled ? "x" : "check")"
+                                           label="@(Model.ReadOnlyEnabled ? "Ausschalten" : "Einschalten")"
+                                           name="enabled" value="@(Model.ReadOnlyEnabled ? "false" : "true")"
+                                           aria-describedby="ro-toggle-text"></ms-button>
+                            </ms-form>
+                        </div>
 
-            @if (Model.ReadOnlyEnabled)
-            {
-                <ms-field id="ro-url" type="static" label="Nur-Lese-Link" value="@Model.ReadOnlyUrl"></ms-field>
-                <ms-button id="ro-copy" kind="primary" full-width="true" type="button"
-                           label="Nur-Lese-Link kopieren" data-copy="#ro-url"></ms-button>
-            }
-
-            <ms-form id="ro-toggle-form" action="@Model.SelfUrl" handler="ToggleReadOnly"
-                     validation-summary="none" no-validate="true">
-                <ms-field id="ro-toggle-group" name="groupId" type="hidden" value="@Model.GroupId"></ms-field>
-                <ms-button id="ro-toggle" kind="secondary" full-width="true"
-                           icon="@(Model.ReadOnlyEnabled ? "close" : "check")"
-                           label="@(Model.ReadOnlyEnabled ? "Nur-Lese-Link deaktivieren" : "Nur-Lese-Link aktivieren")"
-                           name="enabled" value="@(Model.ReadOnlyEnabled ? "false" : "true")"></ms-button>
-            </ms-form>
-
-            @if (Model.ReadOnlyEnabled)
-            {
-                <ms-form id="ro-new-form" action="@Model.SelfUrl" handler="RegenerateReadOnly"
-                         validation-summary="none" no-validate="true">
-                    <ms-field id="ro-new-group" name="groupId" type="hidden" value="@Model.GroupId"></ms-field>
-                    <ms-button id="ro-new" kind="danger" full-width="true" icon="link"
-                               label="Neuen Nur-Lese-Link erzeugen"
-                               confirm="Neuen Nur-Lese-Link erzeugen? Der bisherige Link wird sofort ungültig."></ms-button>
-                </ms-form>
-            }
-        }
-    </div>
-</ms-card>
+                        @if (Model.ReadOnlyEnabled)
+                        {
+                            <div class="mat-setting">
+                                <div class="mat-setting__text ms-share__text" id="ro-new-text">
+                                    <strong>Neuen Nur-Lese-Link erzeugen</strong>
+                                    <small>Der bisherige Link wird sofort ungültig.</small>
+                                </div>
+                                <ms-form id="ro-new-form" action="@Model.SelfUrl" handler="RegenerateReadOnly" class="mat-flex-shrink-0"
+                                         validation-summary="none" no-validate="true">
+                                    <ms-field id="ro-new-group" name="groupId" type="hidden" value="@Model.GroupId"></ms-field>
+                                    <ms-button id="ro-new" kind="danger" size="sm" icon="refresh" label="Neu erzeugen"
+                                               aria-describedby="ro-new-text"
+                                               confirm="Neuen Nur-Lese-Link erzeugen? Der bisherige Link wird sofort ungültig."></ms-button>
+                                </ms-form>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </ms-card>
+        </div>
+    }
+}

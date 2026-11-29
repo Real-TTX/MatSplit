@@ -56,7 +56,7 @@ public sealed class MsButtonRowTagHelper : MsTagHelperBase
             output.Content.AppendHtml(freeContent);
         }
 
-        if (row.Danger.Count == 0)
+        if (!row.HasTail)
         {
             return;
         }
@@ -66,6 +66,11 @@ public sealed class MsButtonRowTagHelper : MsTagHelperBase
         output.Content.AppendHtml(spacer);
 
         foreach (var button in row.Danger)
+        {
+            output.Content.AppendHtml(button);
+        }
+
+        foreach (var button in row.End)
         {
             output.Content.AppendHtml(button);
         }

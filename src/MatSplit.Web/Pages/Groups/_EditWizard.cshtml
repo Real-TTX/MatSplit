@@ -1,0 +1,73 @@
+@model MatSplit.Web.Pages.Groups.EditModel
+@{
+    // The tags field of the members step is raw MatUi markup (ms-field has no tags type): its server error is read here.
+    var membersError = ViewData.ModelState.TryGetValue("Input.MemberNames", out var membersEntry)
+        ? membersEntry.Errors.FirstOrDefault()?.ErrorMessage
+        : null;
+    var membersValue = ViewData.ModelState.TryGetValue("Input.MemberNames", out var membersPosted) && membersPosted.AttemptedValue is not null
+        ? membersPosted.AttemptedValue
+        : Model.Input.MemberNames;
+    var inviteChoices = new[]
+    {
+        new MsChoice("true", "Mit Einladungslink", "Wer den Link öffnet, tritt ohne eigenes Konto bei. Teilen kannst du ihn gleich nach dem Anlegen.", "link"),
+        new MsChoice("false", "Ohne Link", "Nur du fügst Mitglieder hinzu. Den Link kannst du später jederzeit einschalten.", "user")
+    };
+}
+
+<ms-form id="group-form" wizard="true" class="mat-auth__card mat-auth__card--wide"
+         submit-label="Gruppe anlegen" submit-icon="check" cancel-url="/Groups">
+
+    <ms-wizard-step id="gw-group" label="Gruppe" title="Wie heißt die Gruppe?" icon="users"
+                    text="Ein Name, den alle sofort erkennen – die Reise, die WG, der Ausflug.">
+        <ms-field id="gf-name" for="Input.Name" placeholder="z. B. Sommerurlaub 2026" autofocus="true"></ms-field>
+        <ms-field id="gf-description" for="Input.Description" type="textarea" rows="3"
+                  placeholder="Worum geht es in dieser Gruppe?"
+                  hint="Optional, zum Beispiel Ort und Zeitraum."></ms-field>
+    </ms-wizard-step>
+
+    <ms-wizard-step id="gw-currency" label="Währung" title="In welcher Währung rechnet ihr?" icon="euro"
+                    text="Alle Beträge dieser Gruppe werden in dieser Währung erfasst und abgerechnet.">
+        <ms-field id="gf-currency" for="Input.Currency" type="select" items="Model.CurrencyOptions"
+                  hint="Lässt sich später unter „Gruppe verwalten“ ändern."></ms-field>
+    </ms-wizard-step>
+
+    <ms-wizard-step id="gw-members" label="Mitglieder" title="Wer ist dabei?" icon="user" optional="true"
+                    text="Trage Leute ohne eigenes Konto mit ihrem Namen ein – du buchst dann für sie. Alle anderen treten später über den Einladungslink bei.">
+        <ul class="mat-itemlist mat-itemlist--inset" aria-label="Schon in der Gruppe">
+            <li class="mat-item mat-item--wrap">
+                <div class="mat-item__main">
+                    <span class="mat-item__lead"><ms-avatar name="@Model.CurrentUserName"></ms-avatar></span>
+                    <span class="mat-item__body">
+                        <span class="mat-item__title">@Model.CurrentUserName</span>
+                        <span class="mat-item__text">Du bist schon dabei</span>
+                    </span>
+                    <span class="mat-item__end"><ms-pill tone="accent" text="Admin"></ms-pill></span>
+                </div>
+            </li>
+        </ul>
+
+        <div class="mat-field@(membersError is null ? string.Empty : " is-invalid")" id="gf-members-field">
+            <label class="mat-label" for="gf-members">Weitere Mitglieder</label>
+            <div class="mat-picker" data-picker="tags" data-placeholder="Name eingeben"
+                 data-max="@MatSplit.Web.Pages.Groups.EditModel.MaxNewMembers">
+                <input class="mat-picker__input" id="gf-members" name="Input.MemberNames" value="@membersValue"
+                       autocomplete="off" aria-describedby="gf-members-hint gf-members-error" />
+            </div>
+            <span class="mat-hint" id="gf-members-hint">Enter oder ein Komma schließt einen Namen ab. Die Personenzahl (Familie = 3) stellst du danach unter Mitglieder ein.</span>
+            <span class="mat-error" id="gf-members-error" aria-live="polite">@membersError</span>
+        </div>
+    </ms-wizard-step>
+
+    <ms-wizard-step id="gw-invite" label="Einladung" title="Andere einladen" icon="link"
+                    text="Mit dem Einladungslink tritt jeder in Sekunden bei – per WhatsApp, Telegram oder wie ihr euch sonst schreibt.">
+        @if (!Model.AllowAnonymousJoin)
+        {
+            <ms-alert id="gf-invite-off" tone="info"
+                      text="Der Beitritt per Link ist in dieser Installation ausgeschaltet. Ein Administrator kann ihn in den Einstellungen erlauben."></ms-alert>
+        }
+        <ms-field id="gf-invite" for="Input.InviteEnabled" type="choices" choices="inviteChoices"
+                  label="Wie treten die anderen bei?" optional="true"></ms-field>
+    </ms-wizard-step>
+
+    <ms-field id="gf-id" for="Input.Id" type="hidden"></ms-field>
+</ms-form>

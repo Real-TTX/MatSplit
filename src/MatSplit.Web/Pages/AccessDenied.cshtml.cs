@@ -9,9 +9,10 @@ namespace MatSplit.Web.Pages;
 /// <summary>
 /// Friendly 403 page for signed in users that lack a permission (foreign group,
 /// admin area). Pages redirect here instead of returning a bare Forbid() when a
-/// readable explanation helps.
+/// readable explanation helps. A page without a menu (SHELL-11): one card that says
+/// why and offers the way back.
 /// </summary>
-public class AccessDeniedModel(CurrentUserService currentUser, GroupService groups) : PageModel
+public class AccessDeniedModel(CurrentUserService currentUser) : PageModel
 {
     /// <summary>Local page the user came from, offered as a back link.</summary>
     [BindProperty(SupportsGet = true)]
@@ -31,7 +32,7 @@ public class AccessDeniedModel(CurrentUserService currentUser, GroupService grou
     /// <summary>Back link, only set when it is a local url.</summary>
     public string? SafeReturnUrl { get; private set; }
 
-    public async Task OnGetAsync(CancellationToken cancellationToken)
+    public void OnGet()
     {
         IsSignedIn = currentUser.IsAuthenticated;
         DisplayName = currentUser.DisplayName;
@@ -49,15 +50,8 @@ public class AccessDeniedModel(CurrentUserService currentUser, GroupService grou
                 : "F\u00fcr diesen Bereich fehlen dir die Rechte.";
         }
 
-        var userId = currentUser.UserId;
-        if (userId is not null)
-        {
-            var memberships = await groups.ListGroupsForUserAsync(userId.Value, cancellationToken: cancellationToken);
-            this.SetMenuGroups(memberships.Select(x => new MenuGroupEntry(x.Id, x.Name)));
-        }
-
-        this.SetTitle("Kein Zugriff", DisplayName, "warning");
-        this.SetBreadcrumb(new BreadcrumbItem("Kein Zugriff"));
+        this.SetTitle("Fehler 403");
+        ViewData[LayoutKeys.HideMenu] = true;
 
         Response.StatusCode = StatusCodes.Status403Forbidden;
     }

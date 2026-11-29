@@ -12,7 +12,7 @@
    ========================================================================== */
 'use strict';
 
-var CACHE_VERSION = 'v9';
+var CACHE_VERSION = 'v10';
 var SHELL_CACHE = 'matsplit-shell-' + CACHE_VERSION;
 var ASSET_CACHE = 'matsplit-assets-' + CACHE_VERSION;
 var MEDIA_CACHE = 'matsplit-media-' + CACHE_VERSION;
@@ -34,7 +34,11 @@ var PRECACHE_URLS = [
     '/css/app.css',
     '/js/site.js',
     '/js/offline-sync.js',
+    '/js/offline-page.js',
     '/js/pwa-install.js',
+    '/js/expense-split.js',
+    '/js/receipt-capture.js',
+    '/js/profile.js',
     '/img/favicon.svg',
     '/img/favicon-32.png',
     '/img/apple-touch-icon.png',

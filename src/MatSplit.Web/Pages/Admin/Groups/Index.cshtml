@@ -3,91 +3,118 @@
 
 <ms-list id="admin-groups">
 
-    <ms-toolbar id="admin-groups-filter" action="/Admin/Groups" reset-url="/Admin/Groups" auto-submit-text="true">
+    <ms-toolbar id="admin-groups-filter" action="/Admin/Groups" reset-url="/Admin/Groups"
+                count="@Model.Result.TotalCount" total="@(Model.HasToolsInEffect ? Model.AllCount : null)"
+                count-label="Gruppen" count-label-one="Gruppe">
         <ms-field id="admin-groups-search" name="search" type="search" label="Suche"
                   value="@Model.Search" placeholder="Name oder Beschreibung"></ms-field>
         <ms-field id="admin-groups-sort" name="sort" type="select" label="Sortierung"
                   items="Model.SortOptions"></ms-field>
-        <ms-field id="admin-groups-deleted" name="includeDeleted" type="checkbox"
-                  label="Gelöschte anzeigen" checked="@Model.IncludeDeleted"></ms-field>
+        <ms-field id="admin-groups-deleted" name="includeDeleted" type="select" label="Status"
+                  items="Model.DeletedOptions" option-label="Nur aktive Gruppen"></ms-field>
     </ms-toolbar>
 
     @* Target form of the row delete buttons; they reference it via button[form]. *@
     <ms-form id="admin-groups-delete" validation-summary="none"></ms-form>
 
-    <ms-table id="admin-groups-table" caption="Gruppen">
-        <thead>
-            <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Eigentümer</th>
-                <th scope="col" class="mat-num">Mitglieder</th>
-                <th scope="col" class="mat-num">Ausgaben</th>
-                <th scope="col" class="mat-num">Summe</th>
-                <th scope="col" class="mat-num">Zahlungen</th>
-                <th scope="col">Erstellt</th>
-                <th scope="col"><span class="mat-sr-only">Aktionen</span></th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var row in Model.Result.Items)
-            {
-                var confirmText = $"Gruppe {row.Name} wirklich löschen?";
+    @if (Model.Result.TotalCount > 0)
+    {
+        <ms-table id="admin-groups-table" caption="Gruppen">
+            <thead>
                 <tr>
-                    <td data-label="Name">
-                        @row.Name
-                        @if (row.IsDeleted)
-                        {
-                            <span class="mat-pill mat-pill--error">Gelöscht</span>
-                        }
-                        @if (!row.InviteEnabled)
-                        {
-                            <span class="mat-pill mat-pill--warn">Einladung aus</span>
-                        }
-                        @if (row.Currency != "EUR")
-                        {
-                            <span class="mat-tag">@row.Currency</span>
-                        }
-                    </td>
-                    <td data-label="Eigentümer">@row.OwnerText</td>
-                    <td data-label="Mitglieder" class="mat-num">@row.MemberCount</td>
-                    <td data-label="Ausgaben" class="mat-num">@row.ExpenseCount</td>
-                    <td data-label="Summe" class="mat-num">
-                        <ms-money cents="@row.ExpenseTotalCents" currency="@row.Currency"></ms-money>
-                    </td>
-                    <td data-label="Zahlungen" class="mat-num">@row.PaymentCount</td>
-                    <td data-label="Erstellt">@row.CreateDate.ToString("dd.MM.yyyy")</td>
-                    <td data-label="Aktionen">
-                        <div class="mat-table__actions">
-                            <ms-button id="@($"admin-group-{row.Id}-details")" kind="ghost" size="sm"
-                                       icon="info" icon-only="true" label="Übersicht"
-                                       href="@($"/Groups/Details?groupId={row.Id}")"></ms-button>
-                            <ms-button id="@($"admin-group-{row.Id}-members")" kind="ghost" size="sm"
-                                       icon="users" icon-only="true" label="Mitglieder"
-                                       href="@($"/Groups/Details?groupId={row.Id}&tab=mitglieder")"></ms-button>
-                            <ms-button id="@($"admin-group-{row.Id}-edit")" kind="ghost" size="sm"
-                                       icon="edit" icon-only="true" label="Bearbeiten"
-                                       href="@($"/Groups/Edit?id={row.Id}")"></ms-button>
+                    <th scope="col">Name</th>
+                    <th scope="col">Mitglieder</th>
+                    <th scope="col" class="mat-num">Summe</th>
+                    <th scope="col" class="mat-num mat-hide-sm">Ausgaben</th>
+                    <th scope="col" class="mat-num mat-hide-sm">Zahlungen</th>
+                    <th scope="col" class="mat-hide-sm">Angelegt von</th>
+                    <th scope="col" class="mat-hide-sm">Erstellt</th>
+                    <th scope="col"><span class="mat-sr-only">Aktionen</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Result.Items)
+                {
+                    var confirmText = $"Gruppe „{row.Name}“ wirklich löschen?";
+                    <tr>
+                        <td class="mat-table__primary" data-label="Name">
+                            <div class="mat-table__name">
+                                <span class="mat-min-w-0">
+                                    @if (row.IsDeleted)
+                                    {
+                                        <span>@row.Name</span>
+                                    }
+                                    else
+                                    {
+                                        <a href="@($"/Groups/Details?groupId={row.Id}")">@row.Name</a>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(row.Description))
+                                    {
+                                        <small>@row.Description</small>
+                                    }
+                                    @* The state goes under the name, so it never takes the width the name needs. *@
+                                    @if (row.IsDeleted)
+                                    {
+                                        <span class="mat-d-block mat-mt-1"><ms-pill tone="error" text="Gelöscht"></ms-pill></span>
+                                    }
+                                    else if (!row.InviteEnabled)
+                                    {
+                                        <span class="mat-d-block mat-mt-1"><ms-pill text="Einladung aus"></ms-pill></span>
+                                    }
+                                </span>
+                            </div>
+                        </td>
+                        <td data-label="Mitglieder">
+                            @if (row.MemberNames.Count > 0)
+                            {
+                                <ms-avatars names="row.MemberNames"></ms-avatars>
+                            }
+                            else
+                            {
+                                <span class="mat-text-muted">Keine</span>
+                            }
+                        </td>
+                        <td data-label="Summe" class="mat-num mat-table__keep-label">
+                            <ms-money cents="@row.ExpenseTotalCents" currency="@row.Currency"></ms-money>
+                        </td>
+                        <td data-label="Ausgaben" class="mat-num mat-hide-sm">@row.ExpenseCount</td>
+                        <td data-label="Zahlungen" class="mat-num mat-hide-sm">@row.PaymentCount</td>
+                        <td data-label="Angelegt von" class="mat-hide-sm">@row.OwnerText</td>
+                        <td data-label="Erstellt" class="mat-hide-sm mat-mono">@row.CreateDate.ToString("dd.MM.yyyy")</td>
+                        @* On a phone the card opens the group, whose pages offer the same actions: the list stays calm. *@
+                        <td class="mat-table__cell-actions mat-hide-sm">
                             @if (!row.IsDeleted)
                             {
-                                <ms-button id="@($"admin-group-{row.Id}-delete")" kind="danger" size="sm"
-                                           icon="trash" icon-only="true" label="Löschen"
-                                           form="admin-groups-delete" handler="Delete"
-                                           name="id" value="@row.Id" confirm="@confirmText"></ms-button>
+                                <div class="mat-table__actions">
+                                    <ms-button id="@($"admin-group-{row.Id}-members")" kind="ghost" size="sm"
+                                               icon="users" icon-only="true" label="Mitglieder"
+                                               href="@($"/Groups/Details?groupId={row.Id}&tab=mitglieder")"></ms-button>
+                                    <ms-button id="@($"admin-group-{row.Id}-edit")" kind="ghost" size="sm"
+                                               icon="edit" icon-only="true" label="Bearbeiten"
+                                               href="@($"/Groups/Edit?id={row.Id}")"></ms-button>
+                                    <ms-button id="@($"admin-group-{row.Id}-delete")" kind="danger" size="sm"
+                                               icon="trash" icon-only="true" label="Löschen"
+                                               form="admin-groups-delete" handler="Delete"
+                                               name="id" value="@row.Id" confirm="@confirmText"></ms-button>
+                                </div>
                             }
-                        </div>
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </ms-table>
-
-    @if (Model.Result.TotalCount == 0)
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </ms-table>
+    }
+    else if (Model.HasToolsInEffect)
     {
-        <ms-empty-state id="admin-groups-empty" title="Keine Gruppen gefunden"
-                        text="Passe den Filter an oder lege die erste Gruppe an."
-                        icon="group"
-                        action-url="/Groups/Edit"
-                        action-label="Gruppe anlegen"></ms-empty-state>
+        <ms-empty-state id="admin-groups-none" title="Keine Gruppe gefunden"
+                        text="@(string.IsNullOrWhiteSpace(Model.Search) ? "Keine Gruppe passt zu den Filtern." : $"Keine Gruppe passt zur Suche „{Model.Search}“.")"
+                        reset-url="/Admin/Groups"></ms-empty-state>
+    }
+    else
+    {
+        <ms-empty-state id="admin-groups-empty" first="true" icon="users" title="Noch keine Gruppen"
+                        text="Lege die erste Gruppe an, etwa für den nächsten Urlaub oder die WG, und lade die anderen ein."
+                        action-url="/Groups/Edit" action-label="Gruppe anlegen"></ms-empty-state>
     }
 
     <ms-pagination id="admin-groups-pager"
@@ -97,9 +124,7 @@
                    page-url="@Model.BuildListUrl()"></ms-pagination>
 
     <ms-actions id="admin-groups-actions">
-        <ms-button id="admin-groups-new" kind="primary" icon="plus" label="Neue Gruppe"
+        <ms-button id="admin-groups-new" kind="primary" icon="plus" label="Gruppe anlegen"
                    href="/Groups/Edit"></ms-button>
-        <ms-button id="admin-groups-users" kind="secondary" icon="users" label="Benutzer"
-                   href="/Admin/Users"></ms-button>
     </ms-actions>
 </ms-list>
