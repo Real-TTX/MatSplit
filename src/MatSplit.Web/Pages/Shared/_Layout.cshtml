@@ -140,6 +140,17 @@
         }
         <partial name="_MenuSwitchPopup" />
         <partial name="_HeaderMenu" />
+        @* The menus of MatSplit in the bar of a shell that shows it in a window (MatOS: its status bar, like the menu bar of a Mac; Ui/AppMenus), the same groups and the same
+           "Ausgabe erfassen" as the menu of the page (_Menu). matui.js gives them to the shell; MatPlatform's MatAppMenuTagHelper names the shells (data-app-shell from MAT_FRAME_ANCESTORS). *@
+        @if (isAuthenticated)
+        {
+            var menuGroups = ViewData.ReadMenuGroups();
+            var menuActive = ViewData.ReadActiveGroupId();
+            var expenseGroup = menuActive is { } activeGroup && menuGroups.Any(g => g.Id == activeGroup) ? menuActive : null;
+            var canCreateGroup = !User!.IsInRole(nameof(UserRole.Anonymous));
+            var expenseUrl = expenseGroup is null ? "/Groups/Expenses/New" : $"/Groups/Expenses/Edit?groupId={expenseGroup}";
+            <template data-app-menu>@Html.Raw(AppMenus.ToJson(AppMenus.For(appName, menuGroups, expenseGroup, isAdmin, canCreateGroup, expenseUrl)))</template>
+        }
     }
 
     <script src="~/matui/matui.js" asp-append-version="true"></script>

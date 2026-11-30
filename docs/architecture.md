@@ -185,7 +185,7 @@ Sessions des Benutzers (soft delete wie beim Logout, die Middleware meldet das C
 Verlaufseintrag `SignedOut`.
 
 ### Plattform-API
-Vertrag 2 aus dem Paket MatPlatform 2.4.0 (Kopie unter `MatPlatform/`, nie hier bearbeiten); MatSplits Teil ist
+Vertrag 2 aus dem Paket MatPlatform 2.5.0 (Kopie unter `MatPlatform/`, nie hier bearbeiten); MatSplits Teil ist
 `Platform/SplitPlatform.cs`: die Beschreibung (`GET /api` mit `consumes` = `identity.oidc` und `contributes` =
 Launcher, Schnellaktionen und Widgets fuer MatOS) und die Werte (Kacheln, Einstellungen, Aktionen, die Zeilen des
 Listen-Widgets `recentExpenses`). Zugriff: `MatApiAccess` (`X-Api-Key` = `MAT_API_KEY`, sonst Bearer-Token von

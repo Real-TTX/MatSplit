@@ -1,21 +1,21 @@
 {
   "name": "MatUi",
   "version": "0.12.0",
-  "build": "local-20261129",
-  "hash": "6f8594742b",
+  "build": "local-20261130",
+  "hash": "b968581f91",
   "changelog": "CHANGELOG.md",
   "files": [
     {
       "name": "matui.css",
       "url": "matui.css",
-      "bytes": 316852,
-      "sha256": "5ab2b965b646514b38f61f444538ea54bc78508d8372b615877b468a043b02d2"
+      "bytes": 316483,
+      "sha256": "2ceb3fc3bbdf99a6e3429d795717e9c01cccaaaaa0c49c660b49583d2577bcce"
     },
     {
       "name": "matui.js",
       "url": "matui.js",
-      "bytes": 494884,
-      "sha256": "085b2cd5e974ba6daf09da9850067c41820c9ca852010c0cbb4fa2745156797e"
+      "bytes": 499897,
+      "sha256": "cca53e118c05d351ef5fa792cea6a83046ca56ce70dedb32877b9ab44824f243"
     },
     {
       "name": "matui.boot.js",
@@ -26,8 +26,8 @@
     {
       "name": "matui-icons.svg",
       "url": "matui-icons.svg",
-      "bytes": 21455,
-      "sha256": "18b5bde1528c634012e5a3d1beba05fcd45dc9c0de6b58f88992852e99a5ea11"
+      "bytes": 22956,
+      "sha256": "bdd3841face8840606a947206c025015d25cc7030a422c0625b0d9aa7a3cc462"
     },
     {
       "name": "css/matui.tokens.css",
@@ -62,8 +62,8 @@
     {
       "name": "css/matui.pickers.css",
       "url": "css/matui.pickers.css",
-      "bytes": 40043,
-      "sha256": "737efe59fe2757c8f84395822bdf8bfa9f396a02ca511eb08bb7cf90d148ee50"
+      "bytes": 39562,
+      "sha256": "45d96589106f02897dd683646a51267be21c1cda2db5cfd19b97a980b04b5330"
     },
     {
       "name": "css/matui.lists.css",
@@ -86,14 +86,14 @@
     {
       "name": "css/matui.apps.css",
       "url": "css/matui.apps.css",
-      "bytes": 4103,
-      "sha256": "14d5225536c7ca13f80e4d27b9ca65198c3703fb7550c32038d3f31d69cbe143"
+      "bytes": 4215,
+      "sha256": "1069fddde573b935669f9eabd71eee054b7a4d87961396d756b98a31fe3ae66f"
     },
     {
       "name": "CHANGELOG.md",
       "url": "CHANGELOG.md",
-      "bytes": 49397,
-      "sha256": "63f8a0150417f9a2e6ee28a313e0dcb20f5d7d92518ddda78fc078a8ae30833a"
+      "bytes": 52412,
+      "sha256": "72a225fbd4ed78aefdad56e63ebfb0f707dea8422f31375fd17923ea2b27330b"
     }
   ]
 }

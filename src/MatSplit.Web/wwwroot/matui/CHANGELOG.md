@@ -14,7 +14,20 @@ A change that an app can see is written down under **Unreleased** in the pull re
 ## [Unreleased]
 ### Added
 
+- The menus of a page in a shell's bar (docs/PLATFORM.md "The menus of the window in front", a proposal): a page that MatOS shows in a window declares its menus in `<template data-app-menu>` (JSON: `menus` of `label` and `items`, an item a `href` of the app, a `command`, a submenu or a separator; `disabled`, `checked`, `hidden`, `shortcut`), and MatOS shows them in its status bar while that window is in front, like the menu bar of a Mac. The script answers the shell's `mat-shell-hello` with the menus (`mat-app-menu`) only for its own origin or one of `data-app-shell`, and a chosen command (`mat-app-command`) sends the new event `mat:app-command` (`detail.command`) and clicks `[data-app-command="<command>"]`; `data-app-command-when="changed"` keeps that item disabled until its form changed. API `MatUi.appMenu.set(menus)`, `.item(command, props)`, `.update()`. Outside a frame nothing happens. Nothing to do for an app but copy the files; an app that wants menus adds the template.
 - The colours of two new apps, MatDrive (the drive of the family: files, sharing, versions, WebDAV) and MatOffice (the office suite: Docs, Sheets, Slides, Base): `[data-app="matdrive"]` sets `--mat-app-accent: #8e24aa` (white text on it, 7.0:1) and `[data-app="matoffice"]` sets `--mat-app-accent: #205a8e` (white text on it, 7.2:1; dark text on its dark variant, 4.8:1); both pass AA in light and dark. Nothing to do for the other apps but copy the files.
+- Five icons in the sprite that desktop programs drew for themselves until now (`DESK-09`): `clipboard`, `paste`, `pin`, `keyboard` and `power` (Lucide shapes, 24 × 24, a 2 px line like the others). The toolkit's library for desktop programs takes every icon from the sprite. Nothing to do for an app but copy the files.
+- Two icons in the sprite for a picture in a viewer: `zoom-in` (to the original size) and `zoom-out` (back to fit), Lucide shapes like the others. A desktop program drew a magnifier for it until now (`DESK-09`). Nothing to do for an app but copy the files.
+- The colour of a new app, MatCloud (the cloud of the Thix apps: clipboard, notes and settings on every device): `[data-app="matcloud"]` sets `--mat-app-accent: #0369a1` (white text on it, 5.9:1). Nothing to do for the other apps but copy the files.
+- The colour of a new app, MatAi (the AI gateway of the family): `[data-app="matai"]` sets `--mat-app-accent: #a21caf` (white text on it, 6.3:1, passes AA). MatAi sets it in its own `matai.css` until it copies this version and can drop that rule; nothing to do for the other apps but copy the files.
+
+### Changed
+
+- The search field (`FORM-23`, the header bar `SHELL-20`) is a plain search, not a command palette: `data-key` takes plain keys only (`data-key="/"` focuses the field quietly, `aria-keyshortcuts` still names it), and a key with a modifier in it (`mod+k`) is ignored, so there is no Ctrl+K or Cmd+K any more. A key that another element has as `data-shortcut` stays that element's, as before. An app with `data-key="/,mod+k"` keeps working with `/`; write `data-key="/"`.
+
+### Removed
+
+- The key badge in the search field: the script no longer draws `kbd.mat-search__key` (the `/` or Ctrl K at the right of an empty field), the CSS of `.mat-search__key` and the wider right padding for it are gone, and so is the text `hintKey` of `SRCH_TEXT` (`data-sr-hintkey` on `<html>` does nothing now). Nothing to do for an app but copy the files, unless it styled `.mat-search__key` itself.
 
 ### Fixed
 

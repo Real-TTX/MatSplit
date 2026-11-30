@@ -278,7 +278,8 @@ public sealed class ManagePageTests(SplitFactory site) : IClassFixture<SplitFact
         var html = WebUtility.HtmlDecode(await browser.GetStringAsync($"/Groups/History?groupId={groupId}"));
         Assert.Contains("Noch keine Einträge", html);
         Assert.Contains($"href=\"/Groups/Details?groupId={groupId}\"", html);
-        Assert.DoesNotContain("/Groups/Expenses?groupId=", html);
+        // (the menus for a shell's bar, <template data-app-menu>, name every part of the group: the page itself leads back to the group only)
+        Assert.DoesNotContain("/Groups/Expenses?groupId=", System.Text.RegularExpressions.Regex.Replace(html, "<template data-app-menu.*?</template>", string.Empty, System.Text.RegularExpressions.RegexOptions.Singleline));
     }
 
     [Fact]
