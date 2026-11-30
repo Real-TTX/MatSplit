@@ -19,6 +19,7 @@
 [data-app="matfile"]     { --mat-app-accent: #3472d8; }
 [data-app="matdrive"]    { --mat-app-accent: #8e24aa; }
 [data-app="matoffice"]   { --mat-app-accent: #205a8e; }
+[data-app="matcloud"]    { --mat-app-accent: #0369a1; }
 [data-app="matmail"]     { --mat-app-accent: #475569; }
 [data-app="matpaper"]    { --mat-app-accent: #268538; }
 [data-app="matplay"]     { --mat-app-accent: #00819b; }
@@ -38,6 +39,7 @@
 [data-app="matdesign"]   { --mat-app-accent: #d6336c; }
 [data-app="matidentity"] { --mat-app-accent: #a21a50; }
 [data-app="matsmtp"]     { --mat-app-accent: #f5b800; --mat-app-on-accent: #0b1020; --mat-app-accent-text: #8a6100; }
+[data-app="matai"]       { --mat-app-accent: #a21caf; }
 
 /* ---- A free choice of colour: matui.js (MatUi.accent.custom) writes --mat-custom-accent and --mat-custom-on-accent ---- */
 [data-accent="custom"] { --mat-app-accent: var(--mat-custom-accent, #5b5fe6); --mat-app-on-accent: var(--mat-custom-on-accent, #ffffff); --mat-app-accent-text: initial; }

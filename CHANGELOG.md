@@ -7,6 +7,17 @@ Versionierung nach dem in der [README](README.md#versionierungsschema) beschrieb
 
 ## [Unreleased]
 
+### Hinzugefuegt
+
+- **Die Menues von MatSplit in der Statusleiste von MatOS** (wie die Menueleiste eines Mac, MatDesign docs/PLATFORM.md "The menus of the window in front"):
+  *MatSplit* (Profil, Administration), *Datei* (Ausgabe erfassen, Neue Gruppe), *Gruppe* bei einer offenen Gruppe (Uebersicht, Ausgaben, Zahlungen,
+  Saldo, Verlauf, Teilen, Einstellungen) und *Gehe zu* (Meine Gruppen und jede Gruppe). `Ui/AppMenus`, im Layout als `<template data-app-menu>`.
+
+### Geaendert
+
+- MatUi 0.12.0 mit `MatUi.appMenu` (aus MatDesign PR #7, `feature/app-menu`; beim naechsten Release von MatUi neu kopieren) und MatPlatform 2.5.0
+  (`data-app-shell` aus `MAT_FRAME_ANCESTORS`: MatSplit antwortet nur MatOS).
+
 ### Geplant
 
 - Bestehende Benutzer per E-Mail in Gruppen einladen (aktuell: Einladungslink).

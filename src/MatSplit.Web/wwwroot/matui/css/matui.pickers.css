@@ -268,9 +268,8 @@
 .mat-search__input:disabled { background: var(--mat-surface-3); color: var(--mat-text-muted); cursor: not-allowed; }
 .mat-search__input::-webkit-search-decoration, .mat-search__input::-webkit-search-cancel-button { appearance: none; -webkit-appearance: none; display: none; }
 .mat-field.is-invalid .mat-search__input { border-color: var(--mat-danger); }
-/* with the script the field has room for the magnifier at its left and the clear button and the hint of the key at its right */
+/* with the script the field has room for the magnifier at its left and the clear button at its right (no key is drawn in it: a plain search, not a command palette) */
 .mat-search.is-ready .mat-search__input { padding-left: calc(var(--mat-space-3) + 1.6rem); padding-right: 2.5rem; }
-.mat-search.is-ready:has(.mat-search__key:not([hidden])) .mat-search__input { padding-right: 5rem; }
 .mat-search__lens { position: absolute; left: var(--mat-space-3); top: 50%; transform: translateY(-50%); display: grid; color: var(--mat-text-muted); pointer-events: none; }
 .mat-search__lens > .mat-icon { font-size: 1.1rem; }
 .mat-search__clear {
@@ -281,10 +280,6 @@
 .mat-search__clear:hover { background: var(--mat-surface-3); color: var(--mat-text); }
 .mat-search__clear:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
 .mat-search__clear[hidden] { display: none; }
-.mat-search__key { position: absolute; top: 50%; right: var(--mat-space-3); transform: translateY(-50%); pointer-events: none; white-space: nowrap; }
-.mat-search__key[hidden] { display: none; }
-.mat-search.is-filled .mat-search__key, .mat-search:focus-within .mat-search__key { display: none; }
-@media (max-width: 900px) { .mat-search__key { display: none; } }
 /* the X of the full-screen panel and the button that opens it in the header bar exist on a phone only */
 .mat-search__close, .mat-search__open { display: none; }
 
@@ -326,7 +321,6 @@
 .mat-search__note-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mat-search__note.is-error { color: var(--mat-danger-text); }
 .mat-search__note.is-error .mat-search__icon { color: inherit; }
-.mat-search.is-disabled .mat-search__key { opacity: .5; }
 
 /* ---- A phone: the focused field is the whole screen, the field and the X on top ---- */
 @media (max-width: 640px) {
