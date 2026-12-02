@@ -318,7 +318,8 @@ sign-in through MatIdentity and fills `MAT_API_KEY`, `MAT_PUBLIC_URL`, `MAT_INTE
   **MatUi**, the design system of all Mat apps ([MatDesign](https://github.com/real-ttx/matdesign):
   one accent colour, light/dark, flat look, shell, controls) and **plain JavaScript** – no
   framework, no build step, no CDN, works offline. The toolkit is a copy under `wwwroot/matui/`
-  (updated from MatDesign, never loaded from elsewhere); what is only MatSplit's lives in
+  (updated from MatDesign, never loaded from elsewhere); the look is `airy` (`data-look` on `<html>` in
+  every layout, MatDesign rule COLOR-12); what is only MatSplit's lives in
   `wwwroot/css/app.css`
 - Non-root container (`app`, uid `1654`) with a `HEALTHCHECK` on `/api/health`
 - The platform contract comes from **MatPlatform**, the shared package of MatDesign (`src/MatPlatform`), as a copy
