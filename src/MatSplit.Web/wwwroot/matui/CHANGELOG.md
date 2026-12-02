@@ -13,6 +13,11 @@ A change that an app can see is written down under **Unreleased** in the pull re
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-02
+### Fixed
+
+- The status bar of an installed app on a phone (iOS) had another colour than the page under a look: it is painted in the colour of `<meta name="theme-color">`, which every app wrote for the flat look, while `airy` tints the page with the accent and lays a glow on its corner. Under a look (`data-look` on `<html>`) the script now writes the colour the header bar has into every theme-color meta (or a new one), at the start and after a change of the theme, the scheme, the accent or the colours of the system; on a phone (900 px and narrower) and in an installed app (`display-mode: standalone`) `airy` has no glow, so the bar and the page meet without a seam. A page without a look is unchanged. Nothing to do for an app but copy the files.
+
 ## [0.13.0] - 2026-12-02
 ### Added
 
