@@ -1,5 +1,5 @@
-MatUi 0.12.0 (b968581f91)
-Made by MatDesign local-20261130.
+MatUi 0.13.0 (58b23c3d07)
+Made by MatDesign local-20261202.
 The UI toolkit of the Mat apps. Rules, documentation and live examples: the MatDesign site.
 
 Copy these files into the app's static files. An app never loads them from another site (rule CODE-03); update by copying again.

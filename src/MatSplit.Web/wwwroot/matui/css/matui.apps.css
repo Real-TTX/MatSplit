@@ -14,12 +14,13 @@
 [data-app="mattiverse"]  { --mat-app-accent: #6164ec; }
 [data-app="matdock"]     { --mat-app-accent: #1d78be; }
 [data-app="matos"]       { --mat-app-accent: #8558ec; }
-[data-app="matcad"]      { --mat-app-accent: #2f6feb; }
+[data-app="matcad"]      { --mat-app-accent: #9a3412; }
 [data-app="matddns"]     { --mat-app-accent: #204db6; }
 [data-app="matfile"]     { --mat-app-accent: #3472d8; }
 [data-app="matdrive"]    { --mat-app-accent: #8e24aa; }
 [data-app="matoffice"]   { --mat-app-accent: #205a8e; }
 [data-app="matcloud"]    { --mat-app-accent: #0369a1; }
+[data-app="matvote"]     { --mat-app-accent: #c2189b; }
 [data-app="matmail"]     { --mat-app-accent: #475569; }
 [data-app="matpaper"]    { --mat-app-accent: #268538; }
 [data-app="matplay"]     { --mat-app-accent: #00819b; }

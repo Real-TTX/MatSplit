@@ -9,7 +9,8 @@
    - An app sets ONE colour: `--mat-app-accent` (see matui.apps.css, on <html data-app="...">). Everything else (hover,
      tint, text colour, ring) is derived from it, in both modes. The derived accent tokens are declared for
      `:root` AND `[data-app]`, so a preview inside a page (<div data-app="matcad">) gets its own accent.
-   - Colour schemes (`data-scheme` on <html>, opt-in) are at the END of this file: they change surfaces only, never an accent token.
+   - Looks (`data-look` on <html>, opt-in, the app's choice) and colour schemes (`data-scheme` on <html>, opt-in, the user's) are at the
+     END of this file: a look changes depth and shape, a scheme surfaces only; neither sets an accent token.
    ========================================================================== */
 
 :root {
@@ -269,6 +270,130 @@
     --mat-on-accent: #0b1020;
     --mat-focus-ring: 0 0 0 3px color-mix(in srgb, var(--mat-accent) 50%, transparent);
     --mat-selection: color-mix(in srgb, var(--mat-accent) 36%, transparent);
+  }
+}
+
+/* ==========================================================================
+   Looks (COLOR-12). Opt-in: <html data-look="depth|airy">. Absent, "standard" or any other value is the flat look above.
+   - A look is the app's choice, not the user's: it changes depth and shape, the same controls stay. depth: the page and the menu in a cool
+     zinc grey, cards on a soft shadow instead of hardly one, the main button and the logo with a shadow of the accent, fields with an
+     inner shadow, larger radii (8 px for controls, 12 px for cards and dialogs) and a page title a step larger. airy is depth on a page
+     tinted with the accent of the app and a soft glow of it behind the corner of the menu, and with fewer lines: none beside the menu,
+     under the header bar or around a card, and fields filled instead of outlined.
+   - The tokens only a look has: --mat-shadow-primary (the main button), --mat-shadow-logo, --mat-shadow-field and --mat-canvas (airy:
+     the glow behind the page). The rules that use them are at the end of matui.dialogs.css.
+   - The selectors are :root:where([data-look=...]) so that a look weighs as much as :root: a brand (written later, on :root) wins over
+     it, and a colour scheme (:root[data-scheme=...], below) wins over both, so contrast keeps its strong lines and no shadow.
+   - The dark values are written TWICE like every dark set (explicit and system), a unit test keeps the two identical. A look sets in
+     dark every token it sets in light, so no light value of it shows through in dark.
+   ========================================================================== */
+
+/* ---- Looks depth and airy: zinc grey, soft shadows, larger radii ---- */
+:root:where([data-look="depth"], [data-look="airy"]) {
+  --mat-bg: #fafafa;
+  --mat-bg-2: #f1f1f3;
+  --mat-surface-2: #f7f7f8;
+  --mat-surface-3: #f1f1f3;
+  --mat-glass: #fafafa;
+  --mat-nav-bg: #f4f4f5;
+  --mat-border: rgba(24, 24, 27, .10);
+  --mat-border-strong: rgba(24, 24, 27, .26);
+  --mat-shadow-1: 0 1px 2px rgba(24, 24, 27, .05), 0 4px 14px -6px rgba(24, 24, 27, .12);
+  --mat-shadow-2: 0 4px 12px rgba(24, 24, 27, .10), 0 16px 40px -12px rgba(24, 24, 27, .24);
+  --mat-shadow-3: 0 24px 60px -12px rgba(24, 24, 27, .32);
+  --mat-shadow-primary: inset 0 1px 0 rgba(255, 255, 255, .18), 0 1px 2px rgba(24, 24, 27, .16), 0 4px 10px -4px color-mix(in srgb, var(--mat-accent) 55%, transparent);
+  --mat-shadow-logo: inset 0 1px 0 rgba(255, 255, 255, .22), 0 3px 8px -2px color-mix(in srgb, var(--mat-accent) 50%, transparent);
+  --mat-shadow-field: inset 0 1px 2px rgba(24, 24, 27, .05);
+  --mat-canvas: none;
+  --mat-radius: 8px;
+  --mat-radius-lg: 12px;
+  --mat-radius-xl: 16px;
+  --mat-fs-2xl: 1.75rem;
+}
+
+/* ---- Look airy: a page tinted with the accent, a glow behind the menu ---- */
+:root:where([data-look="airy"]) {
+  --mat-bg: color-mix(in oklab, var(--mat-app-accent, #5b5fe6) 6%, #eef0f3);
+  --mat-bg-2: color-mix(in oklab, var(--mat-app-accent, #5b5fe6) 6%, #e5e8ed);
+  --mat-surface-2: #f6f7f9;
+  --mat-surface-3: #eef0f4;
+  --mat-glass: var(--mat-bg);
+  --mat-nav-bg: var(--mat-bg);
+  --mat-border: rgba(15, 23, 42, .08);
+  --mat-border-strong: rgba(15, 23, 42, .18);
+  --mat-shadow-1: 0 1px 2px rgba(15, 23, 42, .05), 0 6px 18px -8px rgba(15, 23, 42, .16);
+  --mat-shadow-2: 0 4px 12px rgba(15, 23, 42, .10), 0 16px 40px -12px rgba(15, 23, 42, .26);
+  --mat-shadow-3: 0 24px 60px -12px rgba(15, 23, 42, .34);
+  --mat-shadow-primary: inset 0 1px 0 rgba(255, 255, 255, .18), 0 1px 2px rgba(15, 23, 42, .16), 0 4px 10px -4px color-mix(in srgb, var(--mat-accent) 55%, transparent);
+  --mat-shadow-field: none;
+  --mat-canvas: radial-gradient(900px 520px at 0 0, color-mix(in srgb, var(--mat-accent) 16%, transparent), transparent 70%);
+}
+
+:root:where([data-look="depth"], [data-look="airy"])[data-theme="dark"] {
+  --mat-bg: #0c0c0e;
+  --mat-bg-2: #111114;
+  --mat-surface: #18181b;
+  --mat-surface-2: #1f1f23;
+  --mat-surface-3: #27272a;
+  --mat-glass: #0c0c0e;
+  --mat-nav-bg: #09090b;
+  --mat-border: rgba(255, 255, 255, .08);
+  --mat-border-strong: rgba(255, 255, 255, .20);
+  --mat-shadow-1: inset 0 1px 0 rgba(255, 255, 255, .04), 0 1px 2px rgba(0, 0, 0, .4), 0 8px 20px -10px rgba(0, 0, 0, .7);
+  --mat-shadow-2: inset 0 1px 0 rgba(255, 255, 255, .05), 0 4px 12px rgba(0, 0, 0, .4), 0 16px 40px -12px rgba(0, 0, 0, .8);
+  --mat-shadow-3: inset 0 1px 0 rgba(255, 255, 255, .06), 0 24px 60px -12px rgba(0, 0, 0, .85);
+  --mat-shadow-primary: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(0, 0, 0, .5);
+  --mat-shadow-logo: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(0, 0, 0, .5);
+  --mat-shadow-field: inset 0 1px 2px rgba(0, 0, 0, .25);
+  --mat-canvas: none;
+}
+
+:root:where([data-look="airy"])[data-theme="dark"] {
+  --mat-bg: color-mix(in oklab, var(--mat-app-accent, #5b5fe6) 7%, #0e0f12);
+  --mat-bg-2: color-mix(in oklab, var(--mat-app-accent, #5b5fe6) 7%, #121318);
+  --mat-surface: #1a1b20;
+  --mat-surface-2: #202128;
+  --mat-surface-3: #272830;
+  --mat-glass: var(--mat-bg);
+  --mat-nav-bg: var(--mat-bg);
+  --mat-border: rgba(255, 255, 255, .07);
+  --mat-border-strong: rgba(255, 255, 255, .16);
+  --mat-shadow-field: none;
+  --mat-canvas: radial-gradient(900px 520px at 0 0, color-mix(in srgb, var(--mat-accent) 18%, transparent), transparent 70%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where([data-look="depth"], [data-look="airy"]):not([data-theme="light"]):not([data-theme="dark"]) {
+    --mat-bg: #0c0c0e;
+    --mat-bg-2: #111114;
+    --mat-surface: #18181b;
+    --mat-surface-2: #1f1f23;
+    --mat-surface-3: #27272a;
+    --mat-glass: #0c0c0e;
+    --mat-nav-bg: #09090b;
+    --mat-border: rgba(255, 255, 255, .08);
+    --mat-border-strong: rgba(255, 255, 255, .20);
+    --mat-shadow-1: inset 0 1px 0 rgba(255, 255, 255, .04), 0 1px 2px rgba(0, 0, 0, .4), 0 8px 20px -10px rgba(0, 0, 0, .7);
+    --mat-shadow-2: inset 0 1px 0 rgba(255, 255, 255, .05), 0 4px 12px rgba(0, 0, 0, .4), 0 16px 40px -12px rgba(0, 0, 0, .8);
+    --mat-shadow-3: inset 0 1px 0 rgba(255, 255, 255, .06), 0 24px 60px -12px rgba(0, 0, 0, .85);
+    --mat-shadow-primary: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(0, 0, 0, .5);
+    --mat-shadow-logo: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(0, 0, 0, .5);
+    --mat-shadow-field: inset 0 1px 2px rgba(0, 0, 0, .25);
+    --mat-canvas: none;
+  }
+
+  :root:where([data-look="airy"]):not([data-theme="light"]):not([data-theme="dark"]) {
+    --mat-bg: color-mix(in oklab, var(--mat-app-accent, #5b5fe6) 7%, #0e0f12);
+    --mat-bg-2: color-mix(in oklab, var(--mat-app-accent, #5b5fe6) 7%, #121318);
+    --mat-surface: #1a1b20;
+    --mat-surface-2: #202128;
+    --mat-surface-3: #272830;
+    --mat-glass: var(--mat-bg);
+    --mat-nav-bg: var(--mat-bg);
+    --mat-border: rgba(255, 255, 255, .07);
+    --mat-border-strong: rgba(255, 255, 255, .16);
+    --mat-shadow-field: none;
+    --mat-canvas: radial-gradient(900px 520px at 0 0, color-mix(in srgb, var(--mat-accent) 18%, transparent), transparent 70%);
   }
 }
 

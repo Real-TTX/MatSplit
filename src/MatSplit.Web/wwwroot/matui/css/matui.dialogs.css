@@ -94,3 +94,29 @@ dialog.mat-dialog--start[open] { animation-name: mat-panel-in-start; }
   .mat-dialog__foot .mat-btn-row { flex-direction: row; }
 }
 @keyframes mat-sheet-in { from { transform: translateY(24px); opacity: 0; } }
+
+/* ==========================================================================
+   Looks (COLOR-12): what the looks depth and airy change beyond their tokens (matui.tokens.css, "Looks"). This is the last part with
+   controls, so a rule here comes after the class it changes, and the look sits inside :where(), so a rule weighs only as much as that
+   class: every state (hover, focus, invalid, disabled, selected) and every modifier that is more specific still wins. Nothing here
+   applies under the colour scheme contrast, which keeps its strong lines and no shadow.
+   ========================================================================== */
+
+/* ---- depth and airy: the main button and the logo on a shadow of the accent, fields with an inner shadow, a heavier page title ---- */
+:where(:root:is([data-look="depth"], [data-look="airy"]):not([data-scheme="contrast"])) .mat-btn--primary { box-shadow: var(--mat-shadow-primary); }
+:where(:root:is([data-look="depth"], [data-look="airy"]):not([data-scheme="contrast"])) .mat-logo { box-shadow: var(--mat-shadow-logo); }
+:where(:root:is([data-look="depth"], [data-look="airy"]):not([data-scheme="contrast"])) :is(.mat-input, .mat-select, .mat-textarea) { box-shadow: var(--mat-shadow-field); }
+:where(:root:is([data-look="depth"], [data-look="airy"]):not([data-scheme="contrast"])) .mat-switcher { background: var(--mat-surface); border-color: transparent; box-shadow: var(--mat-shadow-1); }
+:where(:root:is([data-look="depth"], [data-look="airy"])) h1 { font-weight: 700; letter-spacing: -.02em; }
+
+/* ---- airy: the glow behind the page (fixed, so the header bar shows the same part of it as the page behind), fewer lines (cards and the frames of a list lie on their shadow), filled fields ---- */
+:where(:root[data-look="airy"]:not([data-scheme="contrast"])) :is(body, .mat-app, .mat-topbar) { background-image: var(--mat-canvas); background-attachment: fixed; }
+:where(:root[data-look="airy"]:not([data-scheme="contrast"])) .mat-topbar { border-bottom-color: transparent; }
+:where(:root[data-look="airy"]:not([data-scheme="contrast"])) :is(.mat-card, .mat-toolbar, .mat-table-wrap, .mat-empty--framed) { border-color: transparent; }
+:where(:root[data-look="airy"]:not([data-scheme="contrast"])) .mat-list > .mat-empty { border-color: transparent; }
+:where(:root[data-look="airy"]:not([data-scheme="contrast"])) .mat-stats > .mat-stat { border-color: transparent; }
+:where(:root[data-look="airy"]:not([data-scheme="contrast"])) :is(.mat-input, .mat-select, .mat-textarea) { background-color: var(--mat-surface-3); border-color: transparent; }
+/* The menu lies on the page without a surface of its own; as a drawer (900 px and less) it keeps its solid background. */
+@media (min-width: 901px) {
+  :where(:root[data-look="airy"]:not([data-scheme="contrast"])) .mat-nav { background: transparent; border-right-color: transparent; }
+}
