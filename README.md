@@ -316,7 +316,7 @@ sign-in through MatIdentity and fills `MAT_API_KEY`, `MAT_PUBLIC_URL`, `MAT_INTE
 - **Money is always a `long` in cents** (`…Cents`) – never floating point
 - The interface is server-rendered with a small `ms-*` tag-helper control library on top of
   **MatUi**, the design system of all Mat apps ([MatDesign](https://github.com/real-ttx/matdesign):
-  one accent colour, light/dark, flat look, shell, controls) and **plain JavaScript** – no
+  one accent colour, light/dark, the airy look, shell, controls) and **plain JavaScript** – no
   framework, no build step, no CDN, works offline. The toolkit is a copy under `wwwroot/matui/`
   (updated from MatDesign, never loaded from elsewhere); the look is `airy` (`data-look` on `<html>` in
   every layout, MatDesign rule COLOR-12); what is only MatSplit's lives in
