@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- MatSplit: eine Münze, in zwei Hälften geteilt. Icon system (Matthix.Apps proposals/icon-system): main colour #BF5610. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0.55" y2="1">
+      <stop offset="0" stop-color="#EC835B"/>
+      <stop offset="1" stop-color="#A64804"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#FFECE3"/>
+    </linearGradient>
+    <filter id="lift" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#4B1E03" flood-opacity="0.4"/>
+    </filter>
+  </defs>
+  <rect width="256" height="256" fill="url(#tile)"/>
+  <g filter="url(#lift)">
+  <path d="M120 56A72 72 0 0 0 120 200Z" fill="url(#paper)"/>
+  <path d="M136 56A72 72 0 0 1 136 200Z" fill="url(#paper)"/>
+  </g>
+  <path d="M120 80A48 48 0 0 0 120 176" fill="none" stroke="#7C3505" stroke-opacity="0.22" stroke-width="9" stroke-linecap="round"/>
+  <path d="M136 80A48 48 0 0 1 136 176" fill="none" stroke="#7C3505" stroke-opacity="0.22" stroke-width="9" stroke-linecap="round"/>
+</svg>
