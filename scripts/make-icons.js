@@ -40,7 +40,7 @@ const pads = [
 const themes = { light: '#f5f4f1', dark: '#151514' }; // --mat-bg of MatUi
 
 (async () => {
-  const browser = await chromium.launch({ channel: 'msedge', headless: true }).catch(() => chromium.launch({ channel: 'chrome', headless: true }));
+  const browser = await chromium.launch({ ...__launchTarget('msedge'), headless: true }).catch(() => chromium.launch({ ...__launchTarget('chrome'), headless: true }));
   const shot = async (w, h, html, file) => {
     const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
     await page.setContent(`<html><body style="margin:0;background:transparent">${html}</body></html>`);
@@ -74,3 +74,20 @@ const themes = { light: '#f5f4f1', dark: '#151514' }; // --mat-bg of MatUi
   fs.writeFileSync(partial, head + links.join('\n') + '\n');
   console.log('launch images', links.length);
 })();
+
+// On Windows, Playwright's own headless shell instead of Edge/Chrome: at start-up Edge checks whether the
+// Windows account has a blank password by signing in without one, and that counts as a failed logon.
+// Playwright gives every launch a fresh profile, so every run costs one, and ten lock the account.
+// Elsewhere (CI on Linux) and without an installed headless shell the channel stays as it was.
+function __launchTarget(channel) {
+  if (process.platform !== 'win32') return { channel };
+  const fs = process.getBuiltinModule('fs'), path = process.getBuiltinModule('path');
+  const root = path.join(process.env.LOCALAPPDATA || '', 'ms-playwright');
+  const shells = fs.existsSync(root) ? fs.readdirSync(root).filter(d => d.startsWith('chromium_headless_shell-')) : [];
+  shells.sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+  for (const d of shells) {
+    const exe = path.join(root, d, 'chrome-headless-shell-win64', 'chrome-headless-shell.exe');
+    if (fs.existsSync(exe)) return { executablePath: exe };
+  }
+  return { channel };
+}
