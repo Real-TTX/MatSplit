@@ -116,7 +116,7 @@ public sealed class BackchannelLogoutTests(IdentityFactory site) : IClassFixture
     }
 
     private static MatIdentityPerson Person(string subject, string sessionId, string? email = null)
-        => new(subject, email, subject, null, "admin", subject + ".id.token", new ClaimsPrincipal()) { SessionId = sessionId };
+        => new(subject, email, subject, null, "admin", subject + ".id.token", new ClaimsPrincipal()) { SessionId = sessionId, EmailVerified = true };
 
     private Task<HttpResponseMessage> PostAsync(string token)
         => site.CreateClient().PostAsync(Path, new FormUrlEncodedContent(new Dictionary<string, string> { ["logout_token"] = token }));
